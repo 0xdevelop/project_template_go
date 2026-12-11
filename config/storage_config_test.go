@@ -170,8 +170,29 @@ func TestStorageGeneratedConfig(t *testing.T) {
 			if err := SaveConfig(file, generateDefaultConfig()); err != nil {
 				t.Fatal(err)
 			}
+			raw, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch ext {
+			case "yaml":
+				if !strings.Contains(string(raw), "auto: false") || !strings.Contains(string(raw), "github-release") || !strings.Contains(string(raw), "{version}") {
+					t.Fatalf("yaml update section:\n%s", raw)
+				}
+			case "json":
+				if !strings.Contains(string(raw), `"auto": false`) || !strings.Contains(string(raw), "github-release") || !strings.Contains(string(raw), "{version}") {
+					t.Fatalf("json update section:\n%s", raw)
+				}
+			case "toml":
+				if !strings.Contains(string(raw), "auto = false") || !strings.Contains(string(raw), "github-release") || !strings.Contains(string(raw), "{version}") {
+					t.Fatalf("toml update section:\n%s", raw)
+				}
+			}
 			if err := LoadConfig(file); err != nil {
 				t.Fatal(err)
+			}
+			if GlobalConfig.UpdateCfg == nil || GlobalConfig.UpdateCfg.Auto || GlobalConfig.UpdateCfg.UpdateType != "github-release" || !strings.Contains(GlobalConfig.UpdateCfg.UpstreamURL, "{version}") {
+				t.Fatalf("loaded update: %+v", GlobalConfig.UpdateCfg)
 			}
 			if GlobalConfig.StorageCfg.Sqlite == nil {
 				t.Fatal("generated SQLite configuration is missing")
@@ -184,5 +205,8 @@ func TestStorageGeneratedConfig(t *testing.T) {
 	GlobalConfig = nil
 	if err := LoadConfig(filepath.Join("..", "example_files", "config_example.yaml")); err != nil {
 		t.Fatalf("published configuration example: %v", err)
+	}
+	if GlobalConfig.UpdateCfg == nil || GlobalConfig.UpdateCfg.Auto || GlobalConfig.UpdateCfg.UpdateType != "github-release" || !strings.Contains(GlobalConfig.UpdateCfg.UpstreamURL, "{version}") {
+		t.Fatalf("example update section: %+v", GlobalConfig.UpdateCfg)
 	}
 }

@@ -1,0 +1,72 @@
+# 在线升级
+
+用主程序命令手动升级或回退，不自动升级，也不在 systemd 启动前联网。
+
+```bash
+project_template_go update
+project_template_go update -y
+project_template_go rollback
+project_template_go rollback -y
+project_template_go rollback project_template_go.bak_2026-12-11_13-00-00
+```
+
+这两条命令走 `custom_cmd`，处理完就退出，不会拉起 API、存储或前端。
+
+配置在 `conf/config.yaml`：
+
+```yaml
+update:
+  auto: false
+  update_type: "github-release"
+  upstream_url: "https://github.com/0xdevelop/project_template_go/releases/latest/download/project_template_go_linux_release_{version}.zip"
+```
+
+`auto` 只保留兼容，不再生效。`{version}` 用 GitHub latest release 的标签替换，不写死版本，也不把 tags 列表第一项当 latest。现行发布包文件名是 `project_template_go_linux_<release|test>_<version>.zip`，没有架构段。私有代码仓把 `upstream_url` 指到公开的 release 仓即可。
+
+默认安装根是 `/project_template_go`，系统级单元在 `/etc/systemd/system`。升级或回退成功后执行 `systemctl restart project_template_go.service`（不带 `--user`），一般需要 root 或 sudo。
+
+下载后按 release 资产的 sha256 校验，失败不改安装目录。包内只取文件名恰好等于程序名的那个文件。当前二进制先复制为 `project_template_go.bak_<时间戳>`，再写入新文件。配置缺 `update` 项时，先备份 `config.yaml.bak_<时间戳>`，再只补缺失项。`rollback` 默认用时间戳最新的备份；也可指定备份文件名。回退前会再留一份当前二进制的新备份。旧备份不会自动删除。
+
+本地菜单 2 仍用于已经下载好的发布包，备份名相同。
+
+## 流程
+
+```mermaid
+flowchart TD
+  start([project_template_go update]) --> loadCfg[读 conf/config.yaml 的 update]
+  loadCfg --> query[查 GitHub releases/latest]
+  query --> same{已是 latest?}
+  same -->|是| noop[什么都不做]
+  same -->|否| confirm{已 -y 或终端确认 yes?}
+  confirm -->|否: 无终端且无 -y| exitNoTTY[退出]
+  confirm -->|否: 回答非 yes| cancel[取消]
+  confirm -->|是| dl[下载 zip 并显示进度]
+  dl --> verify{sha256 校验}
+  verify -->|失败| leave[安装目录不动并退出]
+  verify -->|通过| extract[解出同名二进制到缓存]
+  extract --> bakBin[当前二进制备份为 bak_时间戳]
+  bakBin --> cfgMiss{配置缺 update 项?}
+  cfgMiss -->|是| bakCfg[备份 config.yaml 后只补缺失项]
+  cfgMiss -->|否| replace
+  bakCfg --> replace[替换安装目录二进制]
+  replace -->|失败| restore1[恢复二进制与配置备份]
+  replace -->|成功| restart[systemctl restart 不带 --user]
+  restart -->|失败| restore2[恢复二进制与配置备份]
+  restart -->|成功| done([完成])
+```
+
+```mermaid
+flowchart TD
+  start([project_template_go rollback]) --> pick[指定备份名或取时间戳最新 bak]
+  pick --> confirm{已 -y 或终端确认 yes?}
+  confirm -->|否| cancel[退出]
+  confirm -->|是| safety[当前二进制再备份一份]
+  safety --> cfgRestore{存在同戳 config 备份?}
+  cfgRestore -->|是| bakCfg[先备份当前配置再还原]
+  cfgRestore -->|否| repl
+  bakCfg --> repl[用备份替换二进制]
+  repl -->|失败| keep[保留当前并退出]
+  repl -->|成功| restart[systemctl restart 不带 --user]
+  restart -->|失败| undo[恢复回退前二进制]
+  restart -->|成功| done([完成])
+```

@@ -8,8 +8,17 @@ import (
 )
 
 var (
-	customcommands = []string{"version", "go"}
+	customcommands = []string{"version", "update", "rollback"}
 )
+
+func cmdAllowed(cmd string) bool {
+	for _, c := range customcommands {
+		if c == cmd {
+			return true
+		}
+	}
+	return false
+}
 
 func versionAction(app *config.ExtendApp) {
 	fmt.Printf("  名       字  :  %s\n", app.AppName)
@@ -36,18 +45,24 @@ func HandleCustomCmds(args []string, sApp *config.ExtendApp) {
 	}
 
 	a_flag := args[1]
-	for _, a_cmd := range customcommands {
-		if a_cmd == a_flag {
-			break
-		} else {
-			fmt.Printf("not allow cmd\n")
-			os.Exit(1)
-		}
+	if !cmdAllowed(a_flag) {
+		fmt.Printf("not allow cmd\n")
+		os.Exit(1)
 	}
 
 	switch a_flag {
 	case "version":
 		versionAction(sApp)
+	case "update":
+		if err := updateAction(args[2:], sApp); err != nil {
+			fmt.Fprintf(os.Stderr, "update: %v\n", err)
+			os.Exit(1)
+		}
+	case "rollback":
+		if err := rollbackAction(args[2:], sApp); err != nil {
+			fmt.Fprintf(os.Stderr, "rollback: %v\n", err)
+			os.Exit(1)
+		}
 	default:
 	}
 	os.Exit(0)

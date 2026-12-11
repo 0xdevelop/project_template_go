@@ -13,9 +13,11 @@ require (
 	github.com/gorilla/mux v1.8.1
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	github.com/mouuff/go-rocket-update v1.5.7
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/resend/resend-go/v4 v4.16.1
 	golang.org/x/crypto v0.61.0
+	golang.org/x/term v0.49.0
 	google.golang.org/grpc v1.85.1
 	google.golang.org/grpc/cmd/protoc-gen-go-grpc v1.6.2
 	google.golang.org/protobuf v1.36.12

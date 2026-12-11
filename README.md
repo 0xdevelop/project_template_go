@@ -23,6 +23,8 @@ wget -qO- https://raw.githubusercontent.com/0xdevelop/project_template_go/main/n
 
 `new_project.sh` 会：重写全部 module path 与项目名引用；patch `config/config.go` 常量（`ProjectName` / `ProjectVersion`→`v0.0.1` / `ProjectBundleID`）；重命名 `example_files/` 带模版名的文件；清空 `changelog/`；保留已有 `LICENSE` 与 `README.md`；最后删除自身。仅依赖 `git` 与 `bash`。
 
+手动升级用 `project_template_go update` / `rollback`，读安装目录 `conf/config.yaml` 的 `update` 段，不自动升级。说明见 [在线升级](docs/online_update.md)。
+
 ## 验证码日志与可选邮件
 
 真实生成的验证码始终记录服务 INFO 日志；邮件未配置齐全时仅日志提示，不阻断启动。邮件开关、已填字段校验、响应与失败处理见 [操作说明](docs/verification_delivery.md)，日志不代表邮件成功或码有效。

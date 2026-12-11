@@ -29,10 +29,11 @@ import (
 )
 
 const (
-	ProjectName     = "project_template_go"
-	ProjectVersion  = "v0.0.17"
-	ProjectBundleID = "com.project_template_go.project_template_go"
-	apiPortDefault  = 7095
+	ProjectName             = "project_template_go"
+	ProjectVersion          = "v0.0.17"
+	ProjectBundleID         = "com.project_template_go.project_template_go"
+	OnlineUpdateUpstreamURL = "https://github.com/0xdevelop/project_template_go/releases/latest/download/project_template_go_linux_release_{version}.zip"
+	apiPortDefault          = 7095
 )
 
 var (
@@ -46,6 +47,12 @@ type TestUIConfig struct {
 	Port        int    `yaml:"port" json:"port" toml:"port"`
 }
 
+type OnlineUpdateConfig struct {
+	Auto        bool   `yaml:"auto" json:"auto" toml:"auto" comment:"保留兼容，不再用于启动时自动升级；请用命令 update"`
+	UpdateType  string `yaml:"update_type" json:"update_type" toml:"update_type" comment:"取包方式，目前为 github-release"`
+	UpstreamURL string `yaml:"upstream_url" json:"upstream_url" toml:"upstream_url" comment:"latest release 包地址；{version} 用 latest 标签替换，有 {arch} 时用本机架构替换"`
+}
+
 type FileConfig struct {
 	ResourceCfg map[string]*resource.Config       `yaml:"resource_cfg" json:"resource_cfg" toml:"resource_cfg"`
 	StorageCfg  *storage_config.StorageConfig     `yaml:"storage_cfg" json:"storage_cfg" toml:"storage_cfg" comment:"存储"`
@@ -55,6 +62,7 @@ type FileConfig struct {
 	TestUICfg   *TestUIConfig                     `yaml:"test_ui_cfg" json:"test_ui_cfg" toml:"test_ui_cfg" comment:"开发测试台"`
 	AuthCfg     *api_auth_config.AuthConfig       `yaml:"auth_cfg" json:"auth_cfg" toml:"auth_cfg" comment:"Auth configurations"`
 	PolicyCfg   *policy_config.PolicyConfig       `yaml:"policy_cfg" json:"policy_cfg" toml:"policy_cfg" comment:"Policy scheduling configurations"`
+	UpdateCfg   *OnlineUpdateConfig               `yaml:"update" json:"update" toml:"update" comment:"在线升级。用命令 update/rollback；不自动升级"`
 }
 
 func buildYAMLCommentMap(cfg interface{}, parentPath string) yaml.CommentMap {
@@ -342,6 +350,11 @@ func generateDefaultConfig() *FileConfig {
 				AccessTokenTTLSeconds:  15 * 60,
 				RefreshTokenTTLSeconds: 30 * 24 * 60 * 60,
 			},
+		},
+		UpdateCfg: &OnlineUpdateConfig{
+			Auto:        false,
+			UpdateType:  "github-release",
+			UpstreamURL: OnlineUpdateUpstreamURL,
 		},
 	}
 	return fileCfg

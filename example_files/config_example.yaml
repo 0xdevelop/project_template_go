@@ -84,3 +84,7 @@ auth_cfg: # Auth configurations
     audience: "project_template_go"
     access_token_ttl_seconds: 900
     refresh_token_ttl_seconds: 2592000
+update: # 在线升级。用命令 update/rollback；auto 保留兼容，不再生效
+  auto: false
+  update_type: "github-release"
+  upstream_url: "https://github.com/0xdevelop/project_template_go/releases/latest/download/project_template_go_linux_release_{version}.zip"
