@@ -30,7 +30,7 @@ import (
 
 const (
 	ProjectName             = "project_template_go"
-	ProjectVersion          = "v0.0.17"
+	ProjectVersion          = "v0.0.18"
 	ProjectBundleID         = "com.project_template_go.project_template_go"
 	OnlineUpdateUpstreamURL = "https://github.com/0xdevelop/project_template_go/releases/latest/download/project_template_go_linux_release_{version}.zip"
 	apiPortDefault          = 7095
