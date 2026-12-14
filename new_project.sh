@@ -4,7 +4,7 @@
 #   wget -qO- https://raw.githubusercontent.com/0xdevelop/project_template_go/main/new_project.sh | bash -s -- [module_path] <api_key_prefix>
 #
 # Run from inside your project directory (already cloned or freshly created).
-# api_key_prefix 必填，只含小写字母数字与下划线且以 _ 结尾（如 xjbk_），只替换实例凭证前缀。
+# api_key_prefix 必填，只含小写字母数字与下划线且以 _ 结尾（如 svc_），只替换实例凭证前缀。
 #
 # Examples:
 #   bash -s -- github.com/myorg/my_service svc_
@@ -23,7 +23,7 @@ usage() {
     echo "  module_path      Go module path (optional if go.mod already exists)"
     echo "                   e.g. my_project"
     echo "                        github.com/myorg/my_service"
-    echo "  api_key_prefix   实例 API key 前缀，必填，小写字母数字与下划线且以 _ 结尾，例如 xjbk_"
+    echo "  api_key_prefix   实例 API key 前缀，必填，小写字母数字与下划线且以 _ 结尾，例如 svc_"
     echo ""
     echo "  If go.mod exists, module_path is auto-detected and only api_key_prefix is passed."
     exit 1
@@ -52,7 +52,7 @@ else
 fi
 
 if [[ ! "${API_KEY_PREFIX}" =~ ^[a-z0-9_]+_$ ]]; then
-    echo "Error: api_key_prefix must match ^[a-z0-9_]+_$ (e.g. xjbk_)."
+    echo "Error: api_key_prefix must match ^[a-z0-9_]+_$ (e.g. svc_)."
     exit 1
 fi
 

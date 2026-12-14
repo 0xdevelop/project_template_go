@@ -111,7 +111,7 @@ flowchart LR
 
 ```json
 {
-  "user_name": "yeah_dev",
+  "user_name": "demo_user",
   "email": "user@example.com",
   "password": "...",
   "verify_code": "123456"

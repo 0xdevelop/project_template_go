@@ -66,7 +66,7 @@ func RunCLI(ctx context.Context, c Controller, args []string, in io.Reader, out,
 		json.NewEncoder(out).Encode(status)
 		return 3
 	}
-	// Observable bytes are streamed on stderr, never inference task progress.
+	// Download progress on stderr reports transferred bytes.
 	original := c.Sets[id]
 	cloned := *original
 	cloned.Download.Progress = func(p Progress) { fmt.Fprintf(stderr, "download %d/%d bytes %s\n", p.Bytes, p.Total, p.Phase) }
@@ -81,7 +81,7 @@ func RunCLI(ctx context.Context, c Controller, args []string, in io.Reader, out,
 		return 1
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "resource preparation did not complete; no inference started")
+		fmt.Fprintln(stderr, "resource preparation did not complete")
 		return 1
 	}
 	return 0

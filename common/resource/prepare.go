@@ -1,5 +1,5 @@
 // Package resource prepares verified files before a consumer is allowed to start.
-// It knows nothing about model names, task scheduling, or inference progress.
+// Callers own resource selection, task scheduling and downstream progress.
 package resource
 
 import (

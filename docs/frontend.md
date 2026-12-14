@@ -38,7 +38,7 @@ GoLand 共享 Run/Debug 配置和 `build.sh` 均在 Go 编译前构建 `test_ui/
 
 共享配置中的 `NpmBeforeRunTask` 是 JetBrains 固定任务标识，两个构建任务均通过 `package-manager: bun` 明确使用 Bun。GoLand 的构建输出位于启动前任务控制台；服务启动日志中的 `Frontend Run On` 仅在 `frontend_cfg.enabled` 时出现。
 
-2026-11-03 用户要求参考 Cursor 会话 `cc85014d-c5c3-4ed9-9859-7e9ed65e99eb` 回灌通用能力：沿用二进制嵌入、配置控制和页面地址日志；测试台监听字段直接归现有 `config.TestUIConfig`。该会话原话为「在之前的 config 基础上增加字段不就行了」。
+2026-11-03 的项目约定保留二进制嵌入、配置控制和页面地址日志。测试台监听字段直接归现有 `config.TestUIConfig`。
 
 # 4. 验收边界与实现进度
 

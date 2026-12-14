@@ -1401,7 +1401,7 @@ import * as grpc from "@grpc/grpc-js";
 import * as protoLoader from "@grpc/proto-loader";
 
 export async function call${functionName}(): Promise<unknown> {
-  const definition = protoLoader.loadSync("cg_api/api_grpc/proto/api.proto", {
+  const definition = protoLoader.loadSync(${JSON.stringify((config.grpcProtoImportPath || "<proto-dir>") + "/api.proto")}, {
     keepCase: false,
     longs: String,
     enums: String,
