@@ -3,7 +3,7 @@ module github.com/0xdevelop/project_template_go
 go 1.26.10
 
 require (
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/george012/gtbox v0.1.122
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/goccy/go-json v0.12.0
@@ -15,8 +15,8 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/mouuff/go-rocket-update v1.5.7
 	github.com/pelletier/go-toml/v2 v2.4.3
-	github.com/resend/resend-go/v4 v4.16.1
-	golang.org/x/crypto v0.61.0
+	github.com/resend/resend-go/v4 v4.19.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/term v0.49.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/grpc/cmd/protoc-gen-go-grpc v1.6.2
@@ -39,7 +39,7 @@ require (
 	github.com/jinzhu/now v1.1.5 // indirect
 	github.com/lestrrat-go/file-rotatelogs v2.4.0+incompatible // indirect
 	github.com/lestrrat-go/strftime v1.2.3 // indirect
-	github.com/mattn/go-sqlite3 v1.14.53 // indirect
+	github.com/mattn/go-sqlite3 v1.14.55 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/redis/go-redis/v9 v9.24.1 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
