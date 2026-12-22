@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/0xdevelop/project_template_go/api/api_error_code"
-	"github.com/george012/gtbox/gtbox_log"
+	"github.com/0xdevelop/xjbBox/xjb_log"
 )
 
 var phonePattern = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
@@ -77,7 +77,7 @@ func NormalizePhone(value string) (string, error) {
 }
 
 func LogInternalFailure(operation string) {
-	gtbox_log.LogErrorf("auth operation failed: %s", operation)
+	xjb_log.LogErrorf("auth operation failed: %s", operation)
 }
 
 func NewVerificationCode() (string, error) {

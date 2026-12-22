@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/0xdevelop/project_template_go/api/api_config"
-	"github.com/george012/gtbox/gtbox_encryption"
+	"github.com/0xdevelop/xjbBox/xjb_encryption"
 )
 
 func normalizeArguments(arguments interface{}, encryptionKey string) (map[string]interface{}, error) {
@@ -26,7 +26,7 @@ func normalizeArguments(arguments interface{}, encryptionKey string) (map[string
 		)
 	}
 
-	decrypted := gtbox_encryption.GTDec(encrypted, encryptionKey)
+	decrypted := xjb_encryption.XJBDec(encrypted, encryptionKey)
 	var params map[string]interface{}
 	if err := json.Unmarshal([]byte(decrypted), &params); err != nil {
 		return nil, invalidArgumentsError(fmt.Sprintf(

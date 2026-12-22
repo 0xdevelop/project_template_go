@@ -5,14 +5,14 @@ import (
 
 	"github.com/0xdevelop/project_template_go/config"
 	"github.com/0xdevelop/project_template_go/storage/storage_config"
-	"github.com/george012/gtbox/gtbox_redis"
+	"github.com/0xdevelop/xjbBox/xjb_redis"
 )
 
 func openRedis(cfg *storage_config.StorageRedisConfig) error {
 	if cfg == nil {
 		return errors.New("storage_redis is not configured")
 	}
-	opened, err := gtbox_redis.New(cfg.RedisConfig, cfg.Prefix)
+	opened, err := xjb_redis.New(cfg.RedisConfig, cfg.Prefix)
 	if err != nil {
 		return err
 	}
@@ -21,7 +21,7 @@ func openRedis(cfg *storage_config.StorageRedisConfig) error {
 }
 
 // Redis 返回已启用的 Redis 句柄。读写用 Set、HSet。
-func Redis() (*gtbox_redis.GTRedis, error) {
+func Redis() (*xjb_redis.XJBRedis, error) {
 	storageMutex.RLock()
 	defer storageMutex.RUnlock()
 	if globalRedis == nil {
@@ -31,7 +31,7 @@ func Redis() (*gtbox_redis.GTRedis, error) {
 }
 
 // RedisDatabase 返回当作库使用的 Redis。database 未打开时拒绝。
-func RedisDatabase() (*gtbox_redis.GTRedis, error) {
+func RedisDatabase() (*xjb_redis.XJBRedis, error) {
 	storageMutex.RLock()
 	defer storageMutex.RUnlock()
 	cfg := config.GlobalConfig

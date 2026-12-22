@@ -1,6 +1,6 @@
 # 1. 程序固定存储
 
-`storage` 管理程序启动配置里的固定存储，每种引擎一个实例，MySQL、SQLite、PostgreSQL、Redis 可同时启用。连接配置沿用对应 gtbox SDK，配置层负责现有键名映射。
+`storage` 管理程序启动配置里的固定存储，每种引擎一个实例，MySQL、SQLite、PostgreSQL、Redis 可同时启用。连接配置沿用对应 xjbBox SDK，配置层负责现有键名映射。
 
 ```yaml
 storage_cfg:
@@ -24,9 +24,9 @@ Redis 经 `Redis()` 取句柄；`storage_redis.database: true` 时可用 `RedisD
 
 # 2. Ability 独立实例
 
-2026-11-03 本会话用户明确：「storage 是程序本身用的，ability 动态处理的那是基于 gtbox_xxx 新建的实体去实例化处理的」「默认有全局，也能支持独立创建」。
+2026-11-03 本会话用户明确：「storage 是程序本身用的，ability 动态处理的那是基于 gtbox_xxx 新建的实体去实例化处理的」「默认有全局，也能支持独立创建」。当前 SDK 是 xjbBox，对应包为 `xjb_orm_xxx`、`xjb_log`。
 
-Ability 运行期处理外部数据源时，直接调用对应 gtbox SDK 的 `New`，显式传入连接参数，持有独立实例并负责 `Close`。它可以同时持有多个 MySQL、Redis 或其他引擎实例，与程序固定存储的生命周期互不接管。
+Ability 运行期处理外部数据源时，直接调用对应 xjbBox SDK 的 `New`，显式传入连接参数，持有独立实例并负责 `Close`。它可以同时持有多个 MySQL、Redis 或其他引擎实例，与程序固定存储的生命周期互不接管。
 
 连接元数据是否入库、存入何种业务 model，按具体 Ability 的实际需求决定；模板当前没有实现动态数据源管理域。
 

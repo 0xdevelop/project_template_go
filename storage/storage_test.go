@@ -13,7 +13,7 @@ import (
 	"github.com/0xdevelop/project_template_go/ability/ability_task/ability_task_model"
 	"github.com/0xdevelop/project_template_go/config"
 	"github.com/0xdevelop/project_template_go/storage/storage_config"
-	"github.com/george012/gtbox/gtbox_orm/gtbox_orm_sqlite"
+	"github.com/0xdevelop/xjbBox/xjb_orm/xjb_orm_sqlite"
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
@@ -56,8 +56,8 @@ func TestStorageCloseWhileReading(t *testing.T) {
 	config.GlobalConfig = &config.FileConfig{StorageCfg: &storage_config.StorageConfig{
 		Primary: "sqlite",
 		Sqlite: &storage_config.StorageSqliteConfig{
-			Enabled:           true,
-			GTORMSqliteConfig: gtbox_orm_sqlite.GTORMSqliteConfig{DBFilePath: filepath.Join(t.TempDir(), "close.db")},
+			Enabled:            true,
+			XJBORMSqliteConfig: xjb_orm_sqlite.XJBORMSqliteConfig{DBFilePath: filepath.Join(t.TempDir(), "close.db")},
 		},
 	}}
 	if err := OpenStorage(); err != nil {
@@ -119,18 +119,18 @@ func TestSqliteInstancesStaySeparate(t *testing.T) {
 	})
 	config.GlobalConfig = &config.FileConfig{StorageCfg: &storage_config.StorageConfig{
 		Sqlite: &storage_config.StorageSqliteConfig{
-			Enabled:           true,
-			GTORMSqliteConfig: gtbox_orm_sqlite.GTORMSqliteConfig{DBFilePath: filepath.Join(dir, "app.db")},
+			Enabled:            true,
+			XJBORMSqliteConfig: xjb_orm_sqlite.XJBORMSqliteConfig{DBFilePath: filepath.Join(dir, "app.db")},
 		},
 	}}
 	if err := OpenStorage(); err != nil {
 		t.Fatal(err)
 	}
-	left, err := gtbox_orm_sqlite.New(gtbox_orm_sqlite.GTORMSqliteConfig{DBFilePath: filepath.Join(dir, "left.db")})
+	left, err := xjb_orm_sqlite.New(xjb_orm_sqlite.XJBORMSqliteConfig{DBFilePath: filepath.Join(dir, "left.db")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	right, err := gtbox_orm_sqlite.New(gtbox_orm_sqlite.GTORMSqliteConfig{DBFilePath: filepath.Join(dir, "right.db")})
+	right, err := xjb_orm_sqlite.New(xjb_orm_sqlite.XJBORMSqliteConfig{DBFilePath: filepath.Join(dir, "right.db")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestSqliteInstancesStaySeparate(t *testing.T) {
 	if err := CloseStorage(); err != nil {
 		t.Fatal(err)
 	}
-	for _, instance := range []*gtbox_orm_sqlite.GTORMSqlite{left, right} {
+	for _, instance := range []*xjb_orm_sqlite.XJBORMSqlite{left, right} {
 		pool, err := instance.SqliteDB.DB()
 		if err != nil {
 			t.Fatal(err)
@@ -184,8 +184,8 @@ func TestStorageTaskPayloadMigrationKeepsRows(t *testing.T) {
 	})
 	config.GlobalConfig = &config.FileConfig{StorageCfg: &storage_config.StorageConfig{
 		Sqlite: &storage_config.StorageSqliteConfig{
-			Enabled:           true,
-			GTORMSqliteConfig: gtbox_orm_sqlite.GTORMSqliteConfig{DBFilePath: filepath.Join(t.TempDir(), "migration.db")},
+			Enabled:            true,
+			XJBORMSqliteConfig: xjb_orm_sqlite.XJBORMSqliteConfig{DBFilePath: filepath.Join(t.TempDir(), "migration.db")},
 		},
 	}}
 	if err := OpenStorage(); err != nil {
@@ -231,7 +231,7 @@ func TestSqliteConcurrentReadAndRollback(t *testing.T) {
 		StorageCfg: &storage_config.StorageConfig{
 			Sqlite: &storage_config.StorageSqliteConfig{
 				Enabled: true,
-				GTORMSqliteConfig: gtbox_orm_sqlite.GTORMSqliteConfig{
+				XJBORMSqliteConfig: xjb_orm_sqlite.XJBORMSqliteConfig{
 					DBFilePath: filepath.Join(t.TempDir(), "app.db"),
 				},
 			},

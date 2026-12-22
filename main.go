@@ -18,9 +18,9 @@ import (
 	"github.com/0xdevelop/project_template_go/policy"
 	"github.com/0xdevelop/project_template_go/storage"
 	"github.com/0xdevelop/project_template_go/test_ui"
-	"github.com/george012/gtbox"
-	"github.com/george012/gtbox/gtbox_cmd"
-	"github.com/george012/gtbox/gtbox_log"
+	"github.com/0xdevelop/xjbBox"
+	"github.com/0xdevelop/xjbBox/xjb_cmd"
+	"github.com/0xdevelop/xjbBox/xjb_log"
 )
 
 var (
@@ -33,16 +33,16 @@ var (
 )
 
 func setupApp() {
-	runMode := gtbox.RunModeDebug
+	runMode := xjbBox.RunModeDebug
 	switch mRunMode {
 	case "debug":
-		runMode = gtbox.RunModeDebug
+		runMode = xjbBox.RunModeDebug
 	case "test":
-		runMode = gtbox.RunModeTest
+		runMode = xjbBox.RunModeTest
 	case "release":
-		runMode = gtbox.RunModeRelease
+		runMode = xjbBox.RunModeRelease
 	default:
-		runMode = gtbox.RunModeDebug
+		runMode = xjbBox.RunModeDebug
 	}
 
 	config.CurrentApp = config.NewApp(
@@ -54,14 +54,14 @@ func setupApp() {
 		runMode,
 	)
 
-	if config.CurrentApp.CurrentRunMode == gtbox.RunModeDebug {
+	if config.CurrentApp.CurrentRunMode == xjbBox.RunModeDebug {
 		cmdMap := map[string]string{
 			"git_commit_hash": "git show -s --format=%H",
 			"git_commit_time": "git show -s --format=\"%ci\" | cut -d ' ' -f 1,2 | sed 's/ /_/'",
 			"build_os":        "go env GOOS",
 			"go_version":      "go version | awk '{print $3}'",
 		}
-		cmdRes := gtbox_cmd.RunWith(cmdMap)
+		cmdRes := xjb_cmd.RunWith(cmdMap)
 
 		if cmdRes != nil {
 			mGitCommitHash = cmdRes["git_commit_hash"]
@@ -88,11 +88,11 @@ func setupApp() {
 
 	custom_cmd.HandleCustomCmds(os.Args, config.CurrentApp)
 
-	gtbox.SetupGTBox(config.CurrentApp.AppName,
+	xjbBox.SetupXJB(config.CurrentApp.AppName,
 		config.CurrentApp.CurrentRunMode,
 		config.CurrentApp.AppLogPath,
 		30,
-		gtbox_log.GTLogSaveHours,
+		xjb_log.XJBLogSaveHours,
 		config.CurrentApp.HTTPRequestTimeOut,
 	)
 }
@@ -104,7 +104,7 @@ func main() {
 
 	defer common.PanicHandler()
 
-	if config.CurrentApp.CurrentRunMode == gtbox.RunModeDebug {
+	if config.CurrentApp.CurrentRunMode == xjbBox.RunModeDebug {
 		config.CurrentApp.AppConfigFilePath = "./example_files/config_local.yaml"
 	} else {
 		config.CurrentApp.AppConfigFilePath = "./conf/config.yaml"
@@ -112,46 +112,46 @@ func main() {
 
 	config.SyncConfigFile(func(err error) {
 		if err != nil {
-			gtbox_log.LogErrorf("config file not loaded，stop proc：%v", err)
+			xjb_log.LogErrorf("config file not loaded，stop proc：%v", err)
 			os.Exit(1)
 		}
 	})
 	if config.GlobalConfig == nil {
-		gtbox_log.LogErrorf("config file loaded，but config file is null, stop proc")
+		xjb_log.LogErrorf("config file loaded，but config file is null, stop proc")
 		os.Exit(1)
 	}
 
 	// All run modes use the executable-owned configuration selected in setupApp.
 
 	if err := storage.OpenStorage(); err != nil {
-		gtbox_log.LogErrorf("storage open failed: %v", err)
+		xjb_log.LogErrorf("storage open failed: %v", err)
 		return
 	}
 	defer func() {
 		if err := storage.CloseStorage(); err != nil {
-			gtbox_log.LogErrorf("storage close failed: %v", err)
+			xjb_log.LogErrorf("storage close failed: %v", err)
 		}
 	}()
 	if err := storage.GormAutoMigrate(); err != nil {
-		gtbox_log.LogErrorf("gorm AutoMigrate failed: %v", err)
+		xjb_log.LogErrorf("gorm AutoMigrate failed: %v", err)
 		return
 	}
-	gtbox_log.LogInfof("storage migrated")
+	xjb_log.LogInfof("storage migrated")
 
 	if err := config.GlobalConfig.ApiCfg.Validate(); err != nil {
-		gtbox_log.LogErrorf("api config invalid: %v; refusing to start", err)
+		xjb_log.LogErrorf("api config invalid: %v; refusing to start", err)
 		return
 	}
 	api.StartAPIServices(config.GlobalConfig.ApiCfg)
 	stopPolicy := policy.PolicyServicesStart()
 	defer stopPolicy()
 	defer api.StopApiServices()
-	if config.CurrentApp.CurrentRunMode != gtbox.RunModeRelease {
+	if config.CurrentApp.CurrentRunMode != xjbBox.RunModeRelease {
 		test_ui.LoadTestWeb()
 	}
 	frontendServer, err := frontend.FrontendServicesStart(config.GlobalConfig.FrontendCfg)
 	if err != nil {
-		gtbox_log.LogErrorf("frontend start failed: %v", err)
+		xjb_log.LogErrorf("frontend start failed: %v", err)
 		return
 	}
 	if frontendServer != nil {
@@ -159,7 +159,7 @@ func main() {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			if err := frontendServer.Shutdown(ctx); err != nil {
-				gtbox_log.LogErrorf("frontend shutdown failed: %v", err)
+				xjb_log.LogErrorf("frontend shutdown failed: %v", err)
 			}
 		}()
 	}

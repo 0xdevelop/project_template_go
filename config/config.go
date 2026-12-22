@@ -20,7 +20,7 @@ import (
 	"github.com/0xdevelop/project_template_go/api/api_mcp/api_config_mcp"
 	"github.com/0xdevelop/project_template_go/api/api_websocket/api_config_websocket"
 	"github.com/0xdevelop/project_template_go/storage/storage_config"
-	"github.com/george012/gtbox/gtbox_log"
+	"github.com/0xdevelop/xjbBox/xjb_log"
 	"github.com/goccy/go-json"
 	"github.com/goccy/go-yaml"
 	"github.com/pelletier/go-toml/v2"
@@ -367,7 +367,7 @@ func SyncConfigFile(firstRunEnd func(error)) {
 		return
 	}
 
-	gtbox_log.LogInfof("加载配置文件 [%s]", CurrentApp.AppConfigFilePath)
+	xjb_log.LogInfof("加载配置文件 [%s]", CurrentApp.AppConfigFilePath)
 	_, err := os.Stat(CurrentApp.AppConfigFilePath)
 	if err != nil && errors.Is(err, os.ErrNotExist) {
 		// 获取配置文件的父目录路径
@@ -395,7 +395,7 @@ func SyncConfigFile(firstRunEnd func(error)) {
 			return
 		}
 		if len(buf) == 0 {
-			gtbox_log.LogErrorf("配置文件重置")
+			xjb_log.LogErrorf("配置文件重置")
 			err = SaveConfig(CurrentApp.AppConfigFilePath, generateDefaultConfig())
 			if err != nil {
 				firstRunEnd(err)

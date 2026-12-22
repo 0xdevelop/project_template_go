@@ -7,7 +7,7 @@ import (
 
 	"github.com/0xdevelop/project_template_go/api/api_jsonRPC/api_config_jsonRPC"
 	"github.com/0xdevelop/project_template_go/api/api_jsonRPC/api_jsonRPC_protocol"
-	"github.com/george012/gtbox/gtbox_log"
+	"github.com/0xdevelop/xjbBox/xjb_log"
 )
 
 func Encode(
@@ -72,12 +72,12 @@ func handleResponse(
 	}
 	payload, encodeErr := Encode(result, err, reqCode)
 	if encodeErr != nil {
-		gtbox_log.LogErrorf("Failed to encode JSON response[%v]", http.StatusInternalServerError)
+		xjb_log.LogErrorf("Failed to encode JSON response[%v]", http.StatusInternalServerError)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(statusCode)
 	if _, writeErr := w.Write(payload); writeErr != nil {
-		gtbox_log.LogErrorf("Failed to write JSON response: %v", writeErr)
+		xjb_log.LogErrorf("Failed to write JSON response: %v", writeErr)
 	}
 }

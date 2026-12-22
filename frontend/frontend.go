@@ -14,7 +14,7 @@ import (
 
 	"github.com/0xdevelop/project_template_go/api/api_config"
 	"github.com/0xdevelop/project_template_go/frontend/frontend_config"
-	"github.com/george012/gtbox/gtbox_log"
+	"github.com/0xdevelop/xjbBox/xjb_log"
 )
 
 //go:embed all:dist
@@ -26,11 +26,11 @@ func FrontendServicesStart(cfg *frontend_config.FrontendConfig) (*http.Server, e
 		return nil, err
 	}
 	if cfg == nil {
-		gtbox_log.LogInfof("Frontend disabled: frontend_cfg is not configured")
+		xjb_log.LogInfof("Frontend disabled: frontend_cfg is not configured")
 		return nil, nil
 	}
 	if !cfg.Enabled {
-		gtbox_log.LogInfof("Frontend disabled: frontend_cfg.enabled=false")
+		xjb_log.LogInfof("Frontend disabled: frontend_cfg.enabled=false")
 		return nil, nil
 	}
 	webFS, err := fs.Sub(frontendFiles, "dist")
@@ -50,9 +50,9 @@ func FrontendServicesStart(cfg *frontend_config.FrontendConfig) (*http.Server, e
 		IdleTimeout:       60 * time.Second,
 	}
 	go func() {
-		gtbox_log.LogInfof("Frontend %s", api_config.ApiListenServingLine("http", cfg.BindAddress, cfg.Port, listener.Addr().String()))
+		xjb_log.LogInfof("Frontend %s", api_config.ApiListenServingLine("http", cfg.BindAddress, cfg.Port, listener.Addr().String()))
 		if serveErr := server.Serve(listener); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-			gtbox_log.LogErrorf("frontend stopped unexpectedly: %v", serveErr)
+			xjb_log.LogErrorf("frontend stopped unexpectedly: %v", serveErr)
 		}
 	}()
 	return server, nil

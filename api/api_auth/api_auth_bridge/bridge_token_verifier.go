@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/george012/gtbox/gtbox_time"
+	"github.com/0xdevelop/xjbBox/xjb_time"
 )
 
 // VerifiedClaims 是验签结果的完整视图。IssuedAt 供本地吊销判定
@@ -62,7 +62,7 @@ func (v *BridgeTokenVerifier) VerifyToken(token string) (*VerifiedClaims, error)
 	if v == nil {
 		return nil, fmt.Errorf("bridge token verifier is not configured")
 	}
-	return verifyBridgeJWT(token, v.publicKey, v.allowedAlgorithms, v.leeway, gtbox_time.NowUTC())
+	return verifyBridgeJWT(token, v.publicKey, v.allowedAlgorithms, v.leeway, xjb_time.NowUTC())
 }
 
 func loadBridgePublicKey(path string) (*ecdsa.PublicKey, error) {

@@ -51,16 +51,16 @@
 
 ## 存储
 
-2026-11-03 用户定：不再多选一。`storage` 按 `storage_cfg` 里每个引擎的 `enabled` 打开，MySQL、SQLite、PostgreSQL、Redis 可以同时开。只开一个关系库时业务用 `storage.GormDB(ctx)`；开了多个关系库时用 `MysqlDB` / `SqliteDB` / `PostgreSQLDB`。`storage_redis.database: true` 时这个 Redis 当库用，句柄是 `RedisDatabase()`，走 gtbox 已有的 hash/set。
+2026-11-03 用户定：不再多选一。`storage` 按 `storage_cfg` 里每个引擎的 `enabled` 打开，MySQL、SQLite、PostgreSQL、Redis 可以同时开。只开一个关系库时业务用 `storage.GormDB(ctx)`；开了多个关系库时用 `MysqlDB` / `SqliteDB` / `PostgreSQLDB`。`storage_redis.database: true` 时这个 Redis 当库用，句柄是 `RedisDatabase()`，走 xjbBox 已有的 hash/set。
 
-PostgreSQL 走 gtbox `gtbox_orm_postgres`：`New`、`PostgresDB`、`Close`。驱动在 SDK 里，模板不自己拼 DSN。MySQL、SQLite、Redis 同样把 SDK 配置原样交给 `New`。项目配置只加 `enabled`；Redis 再加 `database` 和 `prefix`。`dbaddress`、`path`、`password`、`db_index`、`sslmode` 以及根上的 `mysql_cfg` 在 `config.LoadConfig` 里映射到 SDK 字段。Redis 读写用已有的 `Set`、`HSet`。
+PostgreSQL 走 xjbBox `xjb_orm_postgres`：`New`、`PostgresDB`、`Close`。驱动在 SDK 里，模板不自己拼 DSN。MySQL、SQLite、Redis 同样把 SDK 配置原样交给 `New`。项目配置只加 `enabled`；Redis 再加 `database` 和 `prefix`。`dbaddress`、`path`、`password`、`db_index`、`sslmode` 以及根上的 `mysql_cfg` 在 `config.LoadConfig` 里映射到 SDK 字段。Redis 读写用已有的 `Set`、`HSet`。
 
 2026-11-03 本会话用户追加：「是否设置个 paramary 主库字段？互斥只能有一个主库？」配置增加 `storage_cfg.primary` 单字段，取值为已启用的 `mysql` / `sqlite` / `postgresql`。单关系库可省略，多关系库必须显式指定；这条补充前述多库选库规则：`GormDB(ctx)` 返回主库，具名句柄用于指定引擎。Auth/User 与 Task 都使用主库（`GormDB(ctx)`）。Task 不再固定要求 MySQL；SQLite 认领走原子 `UPDATE ... RETURNING`，MySQL/PostgreSQL 仍用 `SKIP LOCKED`。
 
-2026-11-03 本会话用户明确边界：「storage 是程序本身用的，ability 动态处理的那是基于 gtbox_xxx 新建的实体去实例化处理的」「像 gtbo_log 一样默认有全局，也能支持独立创建」。本节唯一入口、禁止业务自建连接等约束限于程序自身的固定存储；Ability 动态处理外部数据源时直接用对应 SDK 的 `New` 创建独立实例，并负责其关闭。独立实例与程序全局实例并存，生命周期互不接管。
+2026-11-03 本会话用户明确边界：「storage 是程序本身用的，ability 动态处理的那是基于 gtbox_xxx 新建的实体去实例化处理的」「像 gtbo_log 一样默认有全局，也能支持独立创建」。当前 SDK 是 xjbBox，对应包为 `xjb_orm_xxx`、`xjb_log`。本节唯一入口、禁止业务自建连接等约束限于程序自身的固定存储；Ability 动态处理外部数据源时直接用对应 SDK 的 `New` 创建独立实例，并负责其关闭。独立实例与程序全局实例并存，生命周期互不接管。
 
 - `storage` 包是唯一存储入口。`main.go` 调 `storage.OpenStorage`，成功后再 `storage.GormAutoMigrate`，两步都成功才启动 API 服务。
-- 业务代码不得调用 `gtbox_orm_mysql`、`gtbox_orm_sqlite`、`gtbox_orm_postgres`、`gtbox_redis`、`gorm.Open`，也不得自建连接池。
+- 业务代码不得调用 `xjb_orm_mysql`、`xjb_orm_sqlite`、`xjb_orm_postgres`、`xjb_redis`、`gorm.Open`，也不得自建连接池。
 - 关系库查询和写入使用 `storage.GormDB(ctx)`，或多个关系库同时启用时使用具名句柄。事务内只用事务句柄。
 - 多步写操作使用同一全局实例的 GORM `Transaction`。不得用多次无事务写入拼接一个原子业务动作。事务句柄只在当前调用里用，不跨 goroutine 共享，也不和全局连接混用。
 - 表结构以 Go model 为事实源，通过已打开的关系库执行 GORM `AutoMigrate` 同步（登记于 `storage.GormAutoMigrate`）。Model 使用 GORM tag 声明唯一索引、普通索引、NULL 和字段约束。

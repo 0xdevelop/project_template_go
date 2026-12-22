@@ -12,7 +12,7 @@ import (
 	"github.com/0xdevelop/project_template_go/api/api_jsonRPC/api_config_jsonRPC"
 	"github.com/0xdevelop/project_template_go/api/api_mcp/api_config_mcp"
 	"github.com/0xdevelop/project_template_go/api/api_websocket/api_config_websocket"
-	"github.com/george012/gtbox/gtbox_net"
+	"github.com/0xdevelop/xjbBox/xjb_net"
 )
 
 type ApiConfig struct {
@@ -31,7 +31,7 @@ var (
 // CheckLocalNet 取当前活动网卡的 IPv4，供启动日志的 Remote On 使用。取不到时返回空串，不改写成回环或全零地址。
 func CheckLocalNet() string {
 	if LatestActiveIPWithLocal == "" {
-		LatestActiveIPWithLocal = gtbox_net.GTGetLocalIPV4WithCurrentActive()
+		LatestActiveIPWithLocal = xjb_net.XJBGetLocalIPV4WithCurrentActive()
 	}
 	return LatestActiveIPWithLocal
 }

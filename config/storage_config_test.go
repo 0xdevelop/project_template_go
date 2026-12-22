@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/0xdevelop/project_template_go/storage/storage_config"
-	"github.com/george012/gtbox/gtbox_orm/gtbox_orm_config"
+	"github.com/0xdevelop/xjbBox/xjb_orm/xjb_orm_config"
 )
 
 func TestStorageConfigKeepsOldKeys(t *testing.T) {
@@ -61,16 +61,16 @@ func TestStorageConfigKeepsOldKeys(t *testing.T) {
 				t.Fatalf("mysql was not loaded: %+v", GlobalConfig.StorageCfg)
 			}
 			if testCase.legacy {
-				if mysql.DBName != "project_template_go" || mysql.DBUser != "project_template_go" || mysql.DBPwd != "project_template_go_pwd" || mysql.DBHost != "127.0.0.1" || mysql.DBPort != 3306 || mysql.DBTimeZone != gtbox_orm_config.GTORMTimeZoneUTC || !mysql.Enabled {
-					t.Fatalf("legacy mysql values: %+v", mysql.GTORMMysqlConfig)
+				if mysql.DBName != "project_template_go" || mysql.DBUser != "project_template_go" || mysql.DBPwd != "project_template_go_pwd" || mysql.DBHost != "127.0.0.1" || mysql.DBPort != 3306 || mysql.DBTimeZone != xjb_orm_config.XJBORMTimeZoneUTC || !mysql.Enabled {
+					t.Fatalf("legacy mysql values: %+v", mysql.XJBORMMysqlConfig)
 				}
 				return
 			}
 			if GlobalConfig.StorageCfg.Sqlite == nil || GlobalConfig.StorageCfg.Sqlite.DBFilePath != "./data/project_template_go.db" {
 				t.Fatalf("sqlite path: %+v", GlobalConfig.StorageCfg.Sqlite)
 			}
-			if mysql.DBHost != "10.0.0.2" || mysql.DBPort != 3306 || mysql.DBName != "project_template_go" || mysql.DBPwd != "project_template_go_pwd" || mysql.DBTimeZone != gtbox_orm_config.GTORMTimeZoneShangHai {
-				t.Fatalf("mysql values: %+v", mysql.GTORMMysqlConfig)
+			if mysql.DBHost != "10.0.0.2" || mysql.DBPort != 3306 || mysql.DBName != "project_template_go" || mysql.DBPwd != "project_template_go_pwd" || mysql.DBTimeZone != xjb_orm_config.XJBORMTimeZoneShangHai {
+				t.Fatalf("mysql values: %+v", mysql.XJBORMMysqlConfig)
 			}
 			postgres := GlobalConfig.StorageCfg.PostgreSQL
 			if postgres == nil || postgres.DBHost != "10.0.0.8" || postgres.DBPort != 5432 || postgres.DBSSLMode != "require" || postgres.DBName != "project_template_go" {
@@ -94,15 +94,15 @@ func TestStorageLegacyTimeZone(t *testing.T) {
 	} {
 		for _, testCase := range []struct {
 			value string
-			want  gtbox_orm_config.GTORMTimeZone
+			want  xjb_orm_config.XJBORMTimeZone
 		}{
-			{`"UTC"`, gtbox_orm_config.GTORMTimeZoneUTC},
-			{`0`, gtbox_orm_config.GTORMTimeZoneUTC},
-			{`"0"`, gtbox_orm_config.GTORMTimeZoneUTC},
-			{`"Asia/Shanghai"`, gtbox_orm_config.GTORMTimeZoneShangHai},
-			{`"Asia%2FShanghai"`, gtbox_orm_config.GTORMTimeZoneShangHai},
-			{`1`, gtbox_orm_config.GTORMTimeZoneShangHai},
-			{`"1"`, gtbox_orm_config.GTORMTimeZoneShangHai},
+			{`"UTC"`, xjb_orm_config.XJBORMTimeZoneUTC},
+			{`0`, xjb_orm_config.XJBORMTimeZoneUTC},
+			{`"0"`, xjb_orm_config.XJBORMTimeZoneUTC},
+			{`"Asia/Shanghai"`, xjb_orm_config.XJBORMTimeZoneShangHai},
+			{`"Asia%2FShanghai"`, xjb_orm_config.XJBORMTimeZoneShangHai},
+			{`1`, xjb_orm_config.XJBORMTimeZoneShangHai},
+			{`"1"`, xjb_orm_config.XJBORMTimeZoneShangHai},
 			{`"unknown"`, -1},
 			{`2`, -1},
 		} {

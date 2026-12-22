@@ -13,11 +13,11 @@ import (
 	"time"
 
 	"github.com/0xdevelop/project_template_go/config"
-	"github.com/george012/gtbox"
-	"github.com/george012/gtbox/gtbox_coding"
-	"github.com/george012/gtbox/gtbox_log"
-	"github.com/george012/gtbox/gtbox_net"
-	"github.com/george012/gtbox/gtbox_time"
+	"github.com/0xdevelop/xjbBox"
+	"github.com/0xdevelop/xjbBox/xjb_coding"
+	"github.com/0xdevelop/xjbBox/xjb_log"
+	"github.com/0xdevelop/xjbBox/xjb_net"
+	"github.com/0xdevelop/xjbBox/xjb_time"
 )
 
 var (
@@ -43,7 +43,7 @@ func GetGlobalHttpClient(requestTimeout time.Duration) *http.Client {
 }
 
 func LoadSigHandle(cleanAction func(), testMethods []func()) {
-	if config.CurrentApp != nil && config.CurrentApp.CurrentRunMode == gtbox.RunModeDebug {
+	if config.CurrentApp != nil && config.CurrentApp.CurrentRunMode == xjbBox.RunModeDebug {
 		testMethod(testMethods)
 	} else if config.CurrentApp == nil {
 		testMethod(testMethods)
@@ -57,25 +57,25 @@ func LoadSigHandle(cleanAction func(), testMethods []func()) {
 	if cleanAction != nil {
 		cleanAction()
 	}
-	gtbox_log.LogInfof("接收到 [%s] 信号，程序即将退出! ", asig)
+	xjb_log.LogInfof("接收到 [%s] 信号，程序即将退出! ", asig)
 	willExitHandle()
 }
 
 // willExitHandle 异常退出处理
 func willExitHandle() {
-	gtbox_log.LogInfof("[程序关闭]---[处理缓存数据] ")
+	xjb_log.LogInfof("[程序关闭]---[处理缓存数据] ")
 
 	// 退出
 	ExitApp()
 }
 
 func testMethod(testMethods []func()) {
-	line_No := gtbox_coding.GetProjectCodeLines()
-	gtbox_log.LogDebugf("项目有效代码总行数: %v", line_No)
-	gtbox_log.LogDebugf("当前公网IP: %v", gtbox_net.GTGetPublicIPV4())
+	line_No := xjb_coding.GetProjectCodeLines()
+	xjb_log.LogDebugf("项目有效代码总行数: %v", line_No)
+	xjb_log.LogDebugf("当前公网IP: %v", xjb_net.XJBGetPublicIPV4())
 	for _, method := range testMethods {
 		go method()
-		gtbox_log.LogDebugf("开始执行测试方法: %v", method)
+		xjb_log.LogDebugf("开始执行测试方法: %v", method)
 
 	}
 }
@@ -103,13 +103,13 @@ func PanicHandler(args ...interface{}) {
 			}
 		}
 
-		at_time := gtbox_time.NowUTC().Format("2006-01-02_15:04:05.000") + " UTC"
-		gtbox_log.LogErrorf("====================== Panic Error ======================")
+		at_time := xjb_time.NowUTC().Format("2006-01-02_15:04:05.000") + " UTC"
+		xjb_log.LogErrorf("====================== Panic Error ======================")
 		if len(contexts) > 0 {
-			gtbox_log.LogErrorf("[%s] 上下文: %s", at_time, strings.Join(contexts, ", "))
+			xjb_log.LogErrorf("[%s] 上下文: %s", at_time, strings.Join(contexts, ", "))
 		}
-		gtbox_log.LogErrorf("发生时间: [%s]", at_time)
-		gtbox_log.LogErrorf("错误信息: [%v]", err)
+		xjb_log.LogErrorf("发生时间: [%s]", at_time)
+		xjb_log.LogErrorf("错误信息: [%v]", err)
 
 		// 获取堆栈信息
 		stack := debug.Stack()
@@ -139,10 +139,10 @@ func PanicHandler(args ...interface{}) {
 			}
 		}
 
-		gtbox_log.LogErrorf("触发方法: [%s]", methodName)
-		gtbox_log.LogErrorf("所在文件: [%s], 行号: [%d]", fileName, lineNum)
-		gtbox_log.LogErrorf("堆栈跟踪:\n%s", string(stack))
-		gtbox_log.LogErrorf("=========================================================")
+		xjb_log.LogErrorf("触发方法: [%s]", methodName)
+		xjb_log.LogErrorf("所在文件: [%s], 行号: [%d]", fileName, lineNum)
+		xjb_log.LogErrorf("堆栈跟踪:\n%s", string(stack))
+		xjb_log.LogErrorf("=========================================================")
 
 		if errOut != nil {
 			*errOut = fmt.Errorf("panic recovered: %v", err)

@@ -12,7 +12,7 @@ import (
 	"github.com/0xdevelop/project_template_go/api/api_auth/api_auth_verify_code"
 	"github.com/0xdevelop/project_template_go/policy/policy_config"
 	"github.com/0xdevelop/project_template_go/storage"
-	"github.com/george012/gtbox/gtbox_log"
+	"github.com/0xdevelop/xjbBox/xjb_log"
 )
 
 var (
@@ -29,17 +29,17 @@ func PolicyServicesStart() func() {
 	go func() {
 		defer pending.Done()
 
-		gtbox_log.LogInfof("policy maintenance loop started")
+		xjb_log.LogInfof("policy maintenance loop started")
 		for ctx.Err() == nil {
 			if _, err := storage.GormDB(ctx); err == nil {
 				dispatchQueuedTasks(ctx, &pending)
 
 				runOnceAsync(&requeueRunning, &pending, func() {
 					if err := ability_task.ExpireTimedOutTasks(ctx); err != nil {
-						gtbox_log.LogErrorf("policy maintenance [async_task_timeout] failed: %v", err)
+						xjb_log.LogErrorf("policy maintenance [async_task_timeout] failed: %v", err)
 					}
 					if err := ability_task.RequeueOrphanedTasks(ctx); err != nil {
-						gtbox_log.LogErrorf("policy maintenance [async_task_requeue] failed: %v", err)
+						xjb_log.LogErrorf("policy maintenance [async_task_requeue] failed: %v", err)
 					}
 				})
 			}
@@ -47,7 +47,7 @@ func PolicyServicesStart() func() {
 			if _, err := storage.GormDB(ctx); err == nil {
 				runOnceAsync(&purgeRunning, &pending, func() {
 					if err := api_auth_verify_code.PurgeExpired(ctx); err != nil {
-						gtbox_log.LogErrorf("policy maintenance [auth_verify_code_purge] failed: %v", err)
+						xjb_log.LogErrorf("policy maintenance [auth_verify_code_purge] failed: %v", err)
 					}
 				})
 			}
@@ -80,7 +80,7 @@ func dispatchQueuedTasks(ctx context.Context, pending *sync.WaitGroup) {
 			defer pending.Done()
 			defer runningWorkers.Add(-1)
 			if _, err := ability_task.ExecuteNextQueuedTask(ctx); err != nil {
-				gtbox_log.LogErrorf("policy async task dispatch failed: %v", err)
+				xjb_log.LogErrorf("policy async task dispatch failed: %v", err)
 			}
 		}()
 	}

@@ -18,8 +18,8 @@ import (
 	"github.com/0xdevelop/project_template_go/api/api_jsonRPC/api_jsonRPC_request"
 	"github.com/0xdevelop/project_template_go/api/api_jsonRPC/api_jsonRPC_response"
 	"github.com/0xdevelop/project_template_go/api/api_websocket/api_config_websocket"
+	"github.com/0xdevelop/xjbBox/xjb_log"
 	"github.com/coder/websocket"
-	"github.com/george012/gtbox/gtbox_log"
 )
 
 const webSocketMaxMessageSize = 4 << 20
@@ -68,7 +68,7 @@ func serveWebSocket(
 		},
 	)
 	if err != nil {
-		gtbox_log.LogErrorf("Failed to accept WebSocket connection: %v", err)
+		xjb_log.LogErrorf("Failed to accept WebSocket connection: %v", err)
 		return
 	}
 	defer connection.CloseNow()
@@ -94,7 +94,7 @@ func handleWebSocketConnection(
 			if ctx.Err() == nil &&
 				websocket.CloseStatus(readErr) != websocket.StatusNormalClosure &&
 				websocket.CloseStatus(readErr) != websocket.StatusGoingAway {
-				gtbox_log.LogErrorf(
+				xjb_log.LogErrorf(
 					"WebSocket read failed: %v",
 					readErr,
 				)
@@ -113,7 +113,7 @@ func handleWebSocketConnection(
 			ctx, payload, userAgent,
 		)
 		if processErr != nil {
-			gtbox_log.LogErrorf(
+			xjb_log.LogErrorf(
 				"WebSocket request processing failed: %v",
 				processErr,
 			)
@@ -132,7 +132,7 @@ func handleWebSocketConnection(
 			responsePayload,
 		); writeErr != nil {
 			if ctx.Err() == nil {
-				gtbox_log.LogErrorf(
+				xjb_log.LogErrorf(
 					"WebSocket response write failed: %v",
 					writeErr,
 				)
@@ -181,23 +181,23 @@ func StartAPIServiceWithWebSocket(
 	apiCfgWebSocket *api_config_websocket.APIConfigWebSocket,
 ) {
 	if apiCfgWebSocket == nil {
-		gtbox_log.LogErrorf("WebSocket API config is nil")
+		xjb_log.LogErrorf("WebSocket API config is nil")
 		return
 	}
 	api_config_websocket.CurrentAPICfgWebSocket = apiCfgWebSocket
 	if apiCfgWebSocket.Port < 1 || apiCfgWebSocket.Port > 65535 {
-		gtbox_log.LogErrorf("WebSocket API port must be between 1 and 65535")
+		xjb_log.LogErrorf("WebSocket API port must be between 1 and 65535")
 		return
 	}
 	if apiCfgWebSocket.BindAddress == "" {
-		gtbox_log.LogErrorf("api_cfg.api_cfg_websocket.bind_address is required")
+		xjb_log.LogErrorf("api_cfg.api_cfg_websocket.bind_address is required")
 		return
 	}
 
 	addr := net.JoinHostPort(apiCfgWebSocket.BindAddress, strconv.Itoa(apiCfgWebSocket.Port))
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
-		gtbox_log.LogErrorf("Failed to start WebSocket server: %v", err)
+		xjb_log.LogErrorf("Failed to start WebSocket server: %v", err)
 		return
 	}
 
@@ -210,10 +210,10 @@ func StartAPIServiceWithWebSocket(
 	webSocketCancel = cancel
 	webSocketHTTPServer = server
 	go func() {
-		gtbox_log.LogInfof("WebSocket server %s", api_config.ApiListenServingLine("ws", apiCfgWebSocket.BindAddress, apiCfgWebSocket.Port, listener.Addr().String()))
+		xjb_log.LogInfof("WebSocket server %s", api_config.ApiListenServingLine("ws", apiCfgWebSocket.BindAddress, apiCfgWebSocket.Port, listener.Addr().String()))
 		if serveErr := server.Serve(listener); serveErr != nil &&
 			!errors.Is(serveErr, http.ErrServerClosed) {
-			gtbox_log.LogErrorf(
+			xjb_log.LogErrorf(
 				"WebSocket server stopped unexpectedly: %v",
 				serveErr,
 			)
@@ -224,7 +224,7 @@ func StartAPIServiceWithWebSocket(
 func StopApiServiceWithWebSocket() {
 	server := webSocketHTTPServer
 	if server == nil {
-		gtbox_log.LogInfof("WebSocket server is not running")
+		xjb_log.LogInfof("WebSocket server is not running")
 		return
 	}
 	if webSocketCancel != nil {
@@ -233,11 +233,11 @@ func StopApiServiceWithWebSocket() {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	gtbox_log.LogInfof("Shutting down WebSocket server...")
+	xjb_log.LogInfof("Shutting down WebSocket server...")
 	if err := server.Shutdown(ctx); err != nil {
-		gtbox_log.LogErrorf("Error shutting down WebSocket server: %v", err)
+		xjb_log.LogErrorf("Error shutting down WebSocket server: %v", err)
 	} else {
-		gtbox_log.LogInfof("WebSocket server stopped successfully")
+		xjb_log.LogInfof("WebSocket server stopped successfully")
 	}
 	webSocketHTTPServer = nil
 	webSocketCancel = nil

@@ -6,7 +6,7 @@ import (
 	"github.com/0xdevelop/project_template_go/api/api_config"
 	"github.com/0xdevelop/project_template_go/api/api_error_code"
 	"github.com/0xdevelop/project_template_go/config"
-	"github.com/george012/gtbox/gtbox_encryption"
+	"github.com/0xdevelop/xjbBox/xjb_encryption"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -84,7 +84,7 @@ func resultContentText(value interface{}, errorCode int, errorMessage string, en
 		return "", err
 	}
 	if api_config.CurrentApiCfg != nil && api_config.CurrentApiCfg.NeedEncryption {
-		return gtbox_encryption.GTEnc(string(encoded), encryptionKey), nil
+		return xjb_encryption.XJBEnc(string(encoded), encryptionKey), nil
 	}
 	if text, ok := value.(string); ok {
 		return text, nil

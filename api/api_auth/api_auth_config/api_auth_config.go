@@ -6,7 +6,7 @@ import (
 	"net/mail"
 	"strings"
 
-	"github.com/george012/gtbox/gtbox_log"
+	"github.com/0xdevelop/xjbBox/xjb_log"
 )
 
 var (
@@ -142,7 +142,7 @@ func RevocationEnabled() bool {
 
 // invalidConfigField 记录指向具体配置键的告警日志，帮助后端快速定位配置问题；敏感值只报字段名不报内容。
 func invalidConfigField(configKeyPath string, reason string) {
-	gtbox_log.LogWarnf("auth config invalid: %s %s", configKeyPath, reason)
+	xjb_log.LogWarnf("auth config invalid: %s %s", configKeyPath, reason)
 }
 
 // EmailDeliveryEnabled 仅在邮件未关闭且必填配置齐全时允许发送。
@@ -199,7 +199,7 @@ func CurrentEmailConfig() (*EmailConfig, error) {
 // ValidateEmailSelection 拒绝非法字段；未配齐邮件时仅提示，不阻断配置加载。
 func ValidateEmailSelection(cfg *AuthConfig) error {
 	if cfg == nil || cfg.Email == nil {
-		gtbox_log.LogInfof("auth email delivery not configured; verification codes remain available in service INFO logs")
+		xjb_log.LogInfof("auth email delivery not configured; verification codes remain available in service INFO logs")
 		return nil
 	}
 	email := cfg.Email
@@ -213,7 +213,7 @@ func ValidateEmailSelection(cfg *AuthConfig) error {
 		return nil
 	}
 	if missingField := emailDeliveryMissingField(email); missingField != "" {
-		gtbox_log.LogWarnf("auth email delivery not configured: %s is empty; email will not be sent, verification codes remain available in service INFO logs", missingField)
+		xjb_log.LogWarnf("auth email delivery not configured: %s is empty; email will not be sent, verification codes remain available in service INFO logs", missingField)
 		return nil
 	}
 	return ValidateEmailConfig(email)

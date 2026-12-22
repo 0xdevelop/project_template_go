@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/0xdevelop/project_template_go/api/api_config"
-	"github.com/george012/gtbox/gtbox_encryption"
+	"github.com/0xdevelop/xjbBox/xjb_encryption"
 )
 
 func TestNormalizePlainArguments(t *testing.T) {
@@ -27,7 +27,7 @@ func TestNormalizeEncryptedArguments(t *testing.T) {
 		NeedEncryption: true,
 	}
 	encryptionKey := "test-client/1753421234567A9K2"
-	encrypted := gtbox_encryption.GTEnc(
+	encrypted := xjb_encryption.XJBEnc(
 		`{"username":"test","password":"123456"}`,
 		encryptionKey,
 	)

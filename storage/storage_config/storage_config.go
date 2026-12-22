@@ -5,45 +5,45 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/george012/gtbox/gtbox_orm/gtbox_orm_config"
-	"github.com/george012/gtbox/gtbox_orm/gtbox_orm_mysql"
-	"github.com/george012/gtbox/gtbox_orm/gtbox_orm_postgres"
-	"github.com/george012/gtbox/gtbox_orm/gtbox_orm_sqlite"
-	"github.com/george012/gtbox/gtbox_redis"
+	"github.com/0xdevelop/xjbBox/xjb_orm/xjb_orm_config"
+	"github.com/0xdevelop/xjbBox/xjb_orm/xjb_orm_mysql"
+	"github.com/0xdevelop/xjbBox/xjb_orm/xjb_orm_postgres"
+	"github.com/0xdevelop/xjbBox/xjb_orm/xjb_orm_sqlite"
+	"github.com/0xdevelop/xjbBox/xjb_redis"
 	"github.com/goccy/go-json"
 	"github.com/goccy/go-yaml"
 )
 
 // StorageMysqlConfig 只保留启用开关，连接参数用 SDK 配置。
 type StorageMysqlConfig struct {
-	Enabled                          bool   `yaml:"enabled" json:"enabled" toml:"enabled"`
-	DBAddress                        string `yaml:"dbaddress" json:"dbaddress" toml:"dbaddress"`
-	gtbox_orm_mysql.GTORMMysqlConfig `yaml:",inline"`
+	Enabled                         bool   `yaml:"enabled" json:"enabled" toml:"enabled"`
+	DBAddress                       string `yaml:"dbaddress" json:"dbaddress" toml:"dbaddress"`
+	xjb_orm_mysql.XJBORMMysqlConfig `yaml:",inline"`
 }
 
 // StorageSqliteConfig 只保留启用开关。path 是已有配置里的库文件键。
 type StorageSqliteConfig struct {
-	Enabled                            bool   `yaml:"enabled" json:"enabled" toml:"enabled"`
-	Path                               string `yaml:"path" json:"path" toml:"path"`
-	gtbox_orm_sqlite.GTORMSqliteConfig `yaml:",inline"`
+	Enabled                           bool   `yaml:"enabled" json:"enabled" toml:"enabled"`
+	Path                              string `yaml:"path" json:"path" toml:"path"`
+	xjb_orm_sqlite.XJBORMSqliteConfig `yaml:",inline"`
 }
 
 // StoragePostgresConfig 只保留启用开关。dbaddress、sslmode 是已有配置键。
 type StoragePostgresConfig struct {
-	Enabled                                bool   `yaml:"enabled" json:"enabled" toml:"enabled"`
-	DBAddress                              string `yaml:"dbaddress" json:"dbaddress" toml:"dbaddress"`
-	SSLMode                                string `yaml:"sslmode" json:"sslmode" toml:"sslmode"`
-	gtbox_orm_postgres.GTORMPostgresConfig `yaml:",inline"`
+	Enabled                               bool   `yaml:"enabled" json:"enabled" toml:"enabled"`
+	DBAddress                             string `yaml:"dbaddress" json:"dbaddress" toml:"dbaddress"`
+	SSLMode                               string `yaml:"sslmode" json:"sslmode" toml:"sslmode"`
+	xjb_orm_postgres.XJBORMPostgresConfig `yaml:",inline"`
 }
 
 // StorageRedisConfig 保留启用、是否当库、前缀。password、db_index 是已有配置键。
 type StorageRedisConfig struct {
-	Enabled                 bool   `yaml:"enabled" json:"enabled" toml:"enabled"`
-	Database                bool   `yaml:"database" json:"database" toml:"database"`
-	Prefix                  string `yaml:"prefix" json:"prefix" toml:"prefix"`
-	Password                string `yaml:"password" json:"password" toml:"password"`
-	DBIndex                 *int   `yaml:"db_index" json:"db_index" toml:"db_index"`
-	gtbox_redis.RedisConfig `yaml:",inline"`
+	Enabled               bool   `yaml:"enabled" json:"enabled" toml:"enabled"`
+	Database              bool   `yaml:"database" json:"database" toml:"database"`
+	Prefix                string `yaml:"prefix" json:"prefix" toml:"prefix"`
+	Password              string `yaml:"password" json:"password" toml:"password"`
+	DBIndex               *int   `yaml:"db_index" json:"db_index" toml:"db_index"`
+	xjb_redis.RedisConfig `yaml:",inline"`
 }
 
 type StorageConfig struct {
@@ -64,14 +64,14 @@ type LegacyMysqlConfig struct {
 	DBTimeZone storageLegacyMysqlTimeZone `yaml:"dbtimezone" json:"dbtimezone" toml:"dbtimezone"`
 }
 
-type storageLegacyMysqlTimeZone gtbox_orm_config.GTORMTimeZone
+type storageLegacyMysqlTimeZone xjb_orm_config.XJBORMTimeZone
 
 func (zone *storageLegacyMysqlTimeZone) UnmarshalText(data []byte) error {
 	switch strings.TrimSpace(string(data)) {
 	case "", "UTC", "0":
-		*zone = storageLegacyMysqlTimeZone(gtbox_orm_config.GTORMTimeZoneUTC)
+		*zone = storageLegacyMysqlTimeZone(xjb_orm_config.XJBORMTimeZoneUTC)
 	case "Asia/Shanghai", "Asia%2FShanghai", "1":
-		*zone = storageLegacyMysqlTimeZone(gtbox_orm_config.GTORMTimeZoneShangHai)
+		*zone = storageLegacyMysqlTimeZone(xjb_orm_config.XJBORMTimeZoneShangHai)
 	default:
 		return errors.New("mysql_cfg.dbtimezone must be UTC/0 or Asia/Shanghai/1")
 	}
@@ -128,11 +128,11 @@ func Default(sqlitePath string) *StorageConfig {
 	return &StorageConfig{
 		Primary: "sqlite",
 		Sqlite: &StorageSqliteConfig{
-			Enabled:           true,
-			GTORMSqliteConfig: gtbox_orm_sqlite.GTORMSqliteConfig{DBFilePath: sqlitePath},
+			Enabled:            true,
+			XJBORMSqliteConfig: xjb_orm_sqlite.XJBORMSqliteConfig{DBFilePath: sqlitePath},
 		},
 		Mysql: &StorageMysqlConfig{
-			GTORMMysqlConfig: gtbox_orm_mysql.GTORMMysqlConfig{
+			XJBORMMysqlConfig: xjb_orm_mysql.XJBORMMysqlConfig{
 				DBName: "test_db",
 				DBUser: "test_db_user",
 				DBPwd:  "test_db_pwd",
@@ -141,7 +141,7 @@ func Default(sqlitePath string) *StorageConfig {
 			},
 		},
 		PostgreSQL: &StoragePostgresConfig{
-			GTORMPostgresConfig: gtbox_orm_postgres.GTORMPostgresConfig{
+			XJBORMPostgresConfig: xjb_orm_postgres.XJBORMPostgresConfig{
 				DBName:    "test_db",
 				DBUser:    "test_db_user",
 				DBPwd:     "test_db_pwd",
@@ -151,7 +151,7 @@ func Default(sqlitePath string) *StorageConfig {
 			},
 		},
 		Redis: &StorageRedisConfig{
-			RedisConfig: gtbox_redis.RedisConfig{Addr: "127.0.0.1:6379"},
+			RedisConfig: xjb_redis.RedisConfig{Addr: "127.0.0.1:6379"},
 		},
 	}
 }
@@ -186,13 +186,13 @@ func Apply(cfg *StorageConfig, legacy *LegacyMysqlConfig) (*StorageConfig, error
 		}
 	}
 	if legacy != nil && strings.TrimSpace(legacy.DBName) != "" && cfg.Mysql == nil {
-		timeZone := gtbox_orm_config.GTORMTimeZone(legacy.DBTimeZone)
-		if timeZone != gtbox_orm_config.GTORMTimeZoneUTC && timeZone != gtbox_orm_config.GTORMTimeZoneShangHai {
+		timeZone := xjb_orm_config.XJBORMTimeZone(legacy.DBTimeZone)
+		if timeZone != xjb_orm_config.XJBORMTimeZoneUTC && timeZone != xjb_orm_config.XJBORMTimeZoneShangHai {
 			return nil, errors.New("mysql_cfg.dbtimezone must be UTC/0 or Asia/Shanghai/1")
 		}
 		cfg.Mysql = &StorageMysqlConfig{
 			Enabled: true,
-			GTORMMysqlConfig: gtbox_orm_mysql.GTORMMysqlConfig{
+			XJBORMMysqlConfig: xjb_orm_mysql.XJBORMMysqlConfig{
 				DBName:     legacy.DBName,
 				DBUser:     legacy.DBUser,
 				DBPwd:      legacy.DBPwd,

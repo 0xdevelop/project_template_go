@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/0xdevelop/project_template_go/storage/storage_config"
-	"github.com/george012/gtbox/gtbox_orm/gtbox_orm_sqlite"
+	"github.com/0xdevelop/xjbBox/xjb_orm/xjb_orm_sqlite"
 )
 
 func openSqlite(cfg *storage_config.StorageSqliteConfig) error {
@@ -17,7 +17,7 @@ func openSqlite(cfg *storage_config.StorageSqliteConfig) error {
 	if err := os.MkdirAll(filepath.Dir(cfg.DBFilePath), 0755); err != nil {
 		return err
 	}
-	opened, err := gtbox_orm_sqlite.New(cfg.GTORMSqliteConfig)
+	opened, err := xjb_orm_sqlite.New(cfg.XJBORMSqliteConfig)
 	if err != nil {
 		return err
 	}

@@ -1,8 +1,8 @@
 package config
 
 import (
-	"github.com/george012/gtbox"
-	"github.com/george012/gtbox/gtbox_app"
+	"github.com/0xdevelop/xjbBox"
+	"github.com/0xdevelop/xjbBox/xjb_app"
 )
 
 var (
@@ -10,15 +10,15 @@ var (
 )
 
 type ExtendApp struct {
-	*gtbox_app.App
+	*xjb_app.App
 	APIPort  int
 	MCPPort  int
 	GRPCPort int
 }
 
-func NewApp(appName, bundleID, description string, runMode gtbox.RunMode) *ExtendApp {
+func NewApp(appName, bundleID, description string, runMode xjbBox.RunMode) *ExtendApp {
 	app := &ExtendApp{
-		App: gtbox_app.NewApp(appName, ProjectVersion, bundleID, description, runMode),
+		App: xjb_app.NewApp(appName, ProjectVersion, bundleID, description, runMode),
 	}
 
 	return app

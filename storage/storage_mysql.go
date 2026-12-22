@@ -5,14 +5,14 @@ import (
 	"time"
 
 	"github.com/0xdevelop/project_template_go/storage/storage_config"
-	"github.com/george012/gtbox/gtbox_orm/gtbox_orm_mysql"
+	"github.com/0xdevelop/xjbBox/xjb_orm/xjb_orm_mysql"
 )
 
 func openMysql(cfg *storage_config.StorageMysqlConfig) error {
 	if cfg == nil {
 		return errors.New("storage_mysql is not configured")
 	}
-	opened, err := gtbox_orm_mysql.New(cfg.GTORMMysqlConfig)
+	opened, err := xjb_orm_mysql.New(cfg.XJBORMMysqlConfig)
 	if err != nil {
 		return err
 	}

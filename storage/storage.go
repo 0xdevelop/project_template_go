@@ -12,10 +12,10 @@ import (
 	"github.com/0xdevelop/project_template_go/api/api_auth/api_auth_model"
 	"github.com/0xdevelop/project_template_go/config"
 	"github.com/0xdevelop/project_template_go/storage/storage_config"
-	"github.com/george012/gtbox/gtbox_orm/gtbox_orm_mysql"
-	"github.com/george012/gtbox/gtbox_orm/gtbox_orm_postgres"
-	"github.com/george012/gtbox/gtbox_orm/gtbox_orm_sqlite"
-	"github.com/george012/gtbox/gtbox_redis"
+	"github.com/0xdevelop/xjbBox/xjb_orm/xjb_orm_mysql"
+	"github.com/0xdevelop/xjbBox/xjb_orm/xjb_orm_postgres"
+	"github.com/0xdevelop/xjbBox/xjb_orm/xjb_orm_sqlite"
+	"github.com/0xdevelop/xjbBox/xjb_redis"
 	mysqlDriver "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -24,10 +24,10 @@ import (
 var (
 	storageMutex     sync.RWMutex
 	storagePrimaryDB *gorm.DB
-	globalSqlite     *gtbox_orm_sqlite.GTORMSqlite
-	globalMysql      *gtbox_orm_mysql.GTORMMysql
-	globalPostgreSQL *gtbox_orm_postgres.GTORMPostgres
-	globalRedis      *gtbox_redis.GTRedis
+	globalSqlite     *xjb_orm_sqlite.XJBORMSqlite
+	globalMysql      *xjb_orm_mysql.XJBORMMysql
+	globalPostgreSQL *xjb_orm_postgres.XJBORMPostgres
+	globalRedis      *xjb_redis.XJBRedis
 )
 
 // OpenStorage 打开 storage_cfg 里每一个 enabled 的引擎。

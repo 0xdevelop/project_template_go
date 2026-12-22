@@ -17,7 +17,7 @@ import (
 	"github.com/0xdevelop/project_template_go/api/api_error_code"
 	"github.com/0xdevelop/project_template_go/api/api_supported_methods"
 	"github.com/0xdevelop/project_template_go/storage"
-	"github.com/george012/gtbox/gtbox_log"
+	"github.com/0xdevelop/xjbBox/xjb_log"
 	"github.com/google/uuid"
 	"github.com/resend/resend-go/v4"
 	"gorm.io/gorm"
@@ -32,7 +32,7 @@ const (
 )
 
 // Dependency seams keep provider/log tests entirely local; normal execution uses the service INFO logger and official SDK.
-var verificationCodeInfof = gtbox_log.LogInfof
+var verificationCodeInfof = xjb_log.LogInfof
 var sendEmailRequest = func(ctx context.Context, apiKey string, request *resend.SendEmailRequest) error {
 	_, err := resend.NewClient(apiKey).Emails.SendWithContext(ctx, request)
 	return err
@@ -166,11 +166,11 @@ func sendVerificationCodeEmail(ctx context.Context, email string) (map[string]in
 					Update("code_hash", "").Error
 			}
 			if cleanupErr != nil {
-				gtbox_log.LogWarnf("auth verification pending-code cleanup failed delivery_id=%s; code remains unactivated", deliveryID)
+				xjb_log.LogWarnf("auth verification pending-code cleanup failed delivery_id=%s; code remains unactivated", deliveryID)
 			}
 
 			// Provider errors may contain addresses, codes or request bodies. Never log those values.
-			gtbox_log.LogWarnf("auth verification email delivery failed delivery_id=%s; code not activated", deliveryID)
+			xjb_log.LogWarnf("auth verification email delivery failed delivery_id=%s; code not activated", deliveryID)
 			return nil, api_error_code.ErrVerifyCodeDeliveryFailed
 		}
 	}
@@ -266,7 +266,7 @@ func PurgeExpired(ctx context.Context) error {
 		return result.Error
 	}
 	if result.RowsAffected > 0 {
-		gtbox_log.LogInfof("auth verify code purge: removed %d expired row(s)", result.RowsAffected)
+		xjb_log.LogInfof("auth verify code purge: removed %d expired row(s)", result.RowsAffected)
 	}
 	return nil
 }
