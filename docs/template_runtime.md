@@ -20,11 +20,10 @@
 `setupApp` 读编译时注入的 `mRunMode`。
 值是 debug、test、release。空值按 debug。
 
-main 随后改配置路径。
-debug 用 `./example_files/config_local.yaml`。
-test 与 release 用 `./conf/config.yaml`。
-路径相对进程当前目录。
-`setupApp` 里先拼的可执行目录路径会被盖掉。
+普通服务按工作目录读配置。debug 用 `./example_files/config_local.yaml`，
+test 与 release 用 `./conf/config.yaml`。桌面 ZIP 的 test 与 release 包从可执行文件旁读取 `conf/config.yaml`。
+macOS 应用包各模式都用 `~/Library/Application Support/<项目名>/conf/config.yaml`，
+日志和相对路径的 SQLite 文件也放在同一项目目录下。
 
 `SyncConfigFile` 打印即将加载的路径。
 读失败或解析失败时记日志并 `os.Exit(1)`。
@@ -122,7 +121,7 @@ main 用 defer 在退出时取消循环并等待在途任务。
 
 调用方在 runtime 外面。
 它们调用已经挂上的 API。
-`enabled` 只决定是否把这个面提供出来。
+test_ui 和 frontend 各有自己的监听开关。构建标签 `gui` 引入原生窗口，`gui_cfg.enabled: false` 可关闭显示。
 
 ### test_ui
 
@@ -158,9 +157,8 @@ frontend 是标准化页面，只走一种协议。
 要在页面里改选协议，用 test_ui。
 
 debug、test、release 都会调用 `FrontendServicesStart`。
-配置段缺失，或 `enabled` 为 false：不监听，
-进程继续等信号。
-embed 仍留在二进制里，关的是监听。
+配置段缺失或 `enabled` 为 false 时跳过监听，保留嵌入资源。
+这不影响原生窗口。
 
 启用但地址为空，或 port 不在 1 到 65535：
 `Validate` 返回错误，main 因此 return，
@@ -173,3 +171,15 @@ embed 仍留在二进制里，关的是监听。
 只对存在的普通文件响应 GET 和 HEAD。
 这里没有多协议切换，也没有业务代理。
 退出时若服务已启动，Shutdown 最多等 5 秒。
+
+### 原生窗口
+
+main 处理完 frontend 的启动结果后，无桌面构建等待退出信号，桌面构建在主线程处理窗口事件。
+窗口和系统托盘共用 fltk2go 事件循环。关窗后已启动的服务、调度和存储继续工作，可从托盘恢复窗口。
+托盘不可用时，macOS 通过 Dock 恢复，其他平台保留窗口供系统最小化。
+真正退出时由 main 依次关闭 frontend、停止 API、停止 Policy 并等待在途任务、关闭 storage。
+调试台随进程结束。
+
+窗口操作留在本地。调用业务时，沿用已注册的 Ability 和 `api_executer.APIExecuter`。
+进程内调用同样使用 `tools/call`、`name` 和 `arguments`，并检查返回的 `isError`。
+详见[桌面构建与运行](desktop.md)。

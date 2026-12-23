@@ -3,6 +3,7 @@ module github.com/0xdevelop/project_template_go
 go 1.26.10
 
 require (
+	github.com/0xdevelop/fltk2go v0.0.54
 	github.com/0xdevelop/xjbBox v0.1.129
 	github.com/coder/websocket v1.8.17
 	github.com/go-sql-driver/mysql v1.11.0
@@ -31,6 +32,7 @@ require (
 	filippo.io/edwards25519 v1.2.0 // indirect
 	github.com/axgle/mahonia v0.0.0-20180208002826-3358181d7394 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/google/jsonschema-go v0.4.4 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect

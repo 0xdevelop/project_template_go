@@ -16,6 +16,9 @@ func executablePath(app *config.ExtendApp) (string, error) {
 	if app != nil && app.AppRunAsDir != "" {
 		p := filepath.Join(app.AppRunAsDir, app.AppName)
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			if app.AppRunAsDir == "/"+app.AppName && exec.Command("/usr/bin/dpkg-query", "--search", p).Run() == nil {
+				return "", fmt.Errorf("%s 由 dpkg 管理，请使用 APT 升级或回退", p)
+			}
 			return p, nil
 		}
 	}
@@ -209,8 +212,6 @@ func daemonReload() error {
 	return cmd.Run()
 }
 
-
-
 func replaceExecutable(candidate, dest string) error {
 	tmpPath := dest + ".new"
 	_ = os.Remove(tmpPath)
@@ -228,7 +229,6 @@ func replaceExecutable(candidate, dest string) error {
 	}
 	return nil
 }
-
 
 func runUpdate(opt updateOptions, app *config.ExtendApp) error {
 	exe, err := executablePath(app)

@@ -4,26 +4,29 @@ Go 服务项目模版：统一 API 编排（JSON-RPC / MCP / WebSocket / gRPC �
 
 程序级 runtime 承载配置、监听、调度与容错，test_ui 与 frontend 调用已挂载的 API。详见[承载关系交互页](docs/template_runtime.html)与[配套说明](docs/template_runtime.md)。
 
+[下载安装与命令行安装](docs/installation.md) · [桌面构建、托盘与退出](docs/desktop.md)
+
 ## Quick Start
 
-**已有 `go.mod`**（module path 自动读取，无需传参）：
+实例化时要传入项目的 API key 前缀，例如 `svc_`。前缀只允许小写字母、数字和下划线，且以 `_` 结尾。
+
+**已有 `go.mod`** 时自动读取 module path。
 
 ```bash
 cd my_project
-wget -qO- https://raw.githubusercontent.com/0xdevelop/project_template_go/main/new_project.sh | bash
+wget -qO- https://raw.githubusercontent.com/0xdevelop/project_template_go/latest/new_project.sh | bash -s -- svc_
 ```
 
-**没有 `go.mod`**（手动传 module path）：
+**没有 `go.mod`** 时先传 module path，再传前缀。
 
 ```bash
 cd my_project
-wget -qO- https://raw.githubusercontent.com/0xdevelop/project_template_go/main/new_project.sh | bash -s -- my_project
-wget -qO- https://raw.githubusercontent.com/0xdevelop/project_template_go/main/new_project.sh | bash -s -- github.com/myorg/my_service
+wget -qO- https://raw.githubusercontent.com/0xdevelop/project_template_go/latest/new_project.sh | bash -s -- github.com/myorg/my_service svc_
 ```
 
-`new_project.sh` 会：重写全部 module path 与项目名引用；patch `config/config.go` 常量（`ProjectName` / `ProjectVersion`→`v0.0.1` / `ProjectBundleID`）；重命名 `example_files/` 带模版名的文件；清空 `changelog/`；保留已有 `LICENSE` 与 `README.md`；最后删除自身。仅依赖 `git` 与 `bash`。
+`new_project.sh` 从 `refs/tags/latest` 获取已通过发布验收的模板。标签缺失时停止。脚本替换模块路径、项目名、包标识和示例文件名，版本从 `v0.0.1` 开始，清空模板变更记录，保留目标已有的 `LICENSE` 和 `README.md`。拉取需要 Git 和 Bash，生成文档和协议代码需要 Go 与 protobuf 工具链。按脚本提示补齐生成步骤后，首次提交前运行 `./build.sh`。
 
-手动升级用 `project_template_go update` / `rollback`，读安装目录 `conf/config.yaml` 的 `update` 段，不自动升级。说明见 [在线升级](docs/online_update.md)。
+Linux 服务 ZIP 的手动升级与回退见[在线升级](docs/online_update.md)。
 
 ## 验证码日志与可选邮件
 
@@ -109,7 +112,8 @@ project_template_go
 - 异步任务以主关系库（SQLite / MySQL / PostgreSQL）记录为持久化排队区，Policy 按 `runtime.NumCPU() × policy_cfg.workers_scaller` 填充空闲名额；详见 [`docs/ability_task.md`](docs/ability_task.md)。整体超时与重试次数限制均由显式开关控制，示例配置写成 `task_lifecycle_timeout_enabled: false`、`task_execute_retry_limit_enabled: false`；开启整体超时时 `task_lifecycle_timeout_seconds` 必须为正整数（秒，从 `created_at` 起算），`0` 或负数会被配置校验拒绝。
 - Policy 单大循环、临时 Worker 释放、同类维护任务防重入与重启续跑契约见 [`docs/ability_policy.md`](docs/ability_policy.md)。
 - `docs/api_methods.md` 由 `./gen_api_docs.sh` 从方法注册表生成；对外文档仅 `GET /docs_api` 单页（服务端注入）。
-- proto 只由 `./gen_proto.sh` 生成；发版走无参 `./git_tag.sh`（自动刷新方法文档与 changelog；Actions 为 `release` → `Build` → `RemoveOldRelease`）。
+- proto 只由 `./gen_proto.sh` 生成。`./pre_build.sh` 只做本机预检，`./build.sh` 复用预检并打包。桌面版及多模式构建见[构建说明](docs/desktop.md)。
+- 在干净的 `main` 上运行无参 `./git_tag.sh` 发版。Actions 按 `Test` → `release` → `Build` → `RemoveOldRelease` 执行。全部平台产物回读通过后才发布并更新 `latest`。失败保留版本号，修复后发下一版。
 - 产品验收闭环见 [`docs/product_acceptance.md`](docs/product_acceptance.md)：必须用 GitHub Release assets 和官方安装脚本完成部署、业务结果与卸载，并在 `docs/` 留下实测记录。
 
 ### 默认端口

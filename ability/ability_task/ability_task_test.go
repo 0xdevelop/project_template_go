@@ -20,13 +20,14 @@ func setupTaskSQLite(t *testing.T) *gorm.DB {
 	t.Helper()
 	previousConfig := config.GlobalConfig
 	previousPolicy := policy_config.CurrentCfgPolicy
+	dbPath := filepath.Join(t.TempDir(), "queue.db")
 	t.Cleanup(func() {
 		_ = storage.CloseStorage()
 		config.GlobalConfig = previousConfig
 		policy_config.CurrentCfgPolicy = previousPolicy
 	})
 	policy_config.CurrentCfgPolicy = &policy_config.PolicyConfig{}
-	config.GlobalConfig = &config.FileConfig{StorageCfg: storage_config.Default(filepath.Join(t.TempDir(), "queue.db"))}
+	config.GlobalConfig = &config.FileConfig{StorageCfg: storage_config.Default(dbPath)}
 	if err := storage.OpenStorage(); err != nil {
 		t.Fatal(err)
 	}

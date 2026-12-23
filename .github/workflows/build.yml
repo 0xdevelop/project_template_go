@@ -1,0 +1,147 @@
+name: Platform checks and packages
+
+on:
+  workflow_call:
+    inputs:
+      release_id:
+        description: 留空时只做当前平台预检，传入草稿 ID 时打包并发布
+        type: string
+        default: ''
+
+env:
+  CGO_ENABLED: '1'
+  RELEASE_ID: ${{ inputs.release_id }}
+
+jobs:
+  Build:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04,     arch: amd64, target: ''}
+          - {os: ubuntu-24.04-arm, arch: arm64, target: ''}
+          - {os: macos-15,         arch: arm64, target: gui}
+          - {os: windows-2025,     arch: amd64, target: gui}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+
+      - name: Prepare Mesa directory
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\mesa" | Out-Null
+          "$env:GITHUB_WORKSPACE\mesa" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - uses: f3d-app/install-mesa-windows-action@v4
+        if: runner.os == 'Windows'
+        with:
+          path: ${{ github.workspace }}/mesa
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          install: git mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-x86_64-imagemagick
+
+      - name: Test or build on the native runner
+        if: runner.os != 'Windows'
+        shell: bash
+        run: &platform |
+          set -euo pipefail
+          test "$(go env GOARCH)" = "${{ matrix.arch }}"
+          if [[ "$RUNNER_OS" == Windows ]]; then test -f ./mesa/opengl32.dll; fi
+          if [[ -z "$RELEASE_ID" ]]; then
+            bash ./pre_build.sh ${{ matrix.target }}
+          else
+            [[ "$RELEASE_ID" =~ ^[0-9]+$ ]]
+            if [[ "$RUNNER_OS" == macOS ]]; then brew install create-dmg; fi
+            bash ./build.sh release test ${{ matrix.target }}
+          fi
+      - name: Test or build with MinGW
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: *platform
+
+      - name: Verify local packages, upload to this draft and compare downloads
+        if: inputs.release_id != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          product=$(awk -F '"' '/^[[:space:]]*ProjectName[[:space:]]*=/ {print $2}' config/config.go)
+          package=$(printf '%s' "$product" | tr '[:upper:]_' '[:lower:]-')
+          version=$GITHUB_REF_NAME
+          cd build/upload_tmp_dir
+          case "$RUNNER_OS" in
+            Linux)
+              files=("${product}_linux_${ARCH}_"{release,test}"_$version.zip" "${package}_${version#v}_$ARCH.deb")
+              test "$(dpkg-deb -f "${files[2]}" Architecture)" = "$ARCH"
+              for file in "${files[@]:0:2}"; do
+                unzip -tq "$file"
+                for item in "$product" "$product.service" "install_$product.sh" conf/config.yaml; do
+                  unzip -p "$file" "$product/$item" > "$RUNNER_TEMP/item"
+                  test -s "$RUNNER_TEMP/item"
+                done
+              done ;;
+            macOS)
+              files=("${product}_"{release,test}"_${version}_darwin_universal.dmg" "$package.rb")
+              ruby -c "${files[2]}"
+              for file in "${files[@]:0:2}"; do hdiutil verify "$file"; done ;;
+            Windows)
+              files=("${product}_gui_windows_${ARCH}_"{release,test}"_$version.zip" "${GITHUB_REPOSITORY%%/*}.$package.yaml")
+              for file in "${files[@]:0:2}"; do 7z t "$file"; done ;;
+            *) exit 1 ;;
+          esac
+          for file in "${files[@]}"; do test -s "$file"; done
+          repo="repos/$GITHUB_REPOSITORY/releases"
+          for file in "${files[@]}"; do
+            asset=$(gh api --method POST -H 'Content-Type: application/octet-stream' --input "$file" \
+              "https://uploads.github.com/$repo/$RELEASE_ID/assets?name=$file" --jq .id)
+            [[ "$asset" =~ ^[0-9]+$ ]]
+            for wait in 0 3 10 20; do
+              sleep "$wait"
+              if gh api -H 'Accept: application/octet-stream' "$repo/assets/$asset" > "$RUNNER_TEMP/$file" &&
+                cmp "$file" "$RUNNER_TEMP/$file"; then continue 2; fi
+            done
+            echo "Download verification failed for $file" >&2
+            exit 1
+          done
+
+  Publish:
+    needs: Build
+    if: inputs.release_id != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publish the verified draft and move latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse "refs/tags/$GITHUB_REF_NAME")" = "$GITHUB_SHA"
+          version=$(git show origin/main:config/config.go | awk -F '"' '/^[[:space:]]*ProjectVersion[[:space:]]*=/ {print $2}')
+          test "$GITHUB_REF_NAME" = "$version"
+          previous=$(git rev-parse --verify --quiet refs/tags/latest || true)
+          if [[ -n "$previous" ]]; then git merge-base --is-ancestor "$previous" "$GITHUB_SHA"; fi
+          draft="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          test "$(gh api "$draft" --jq 'select(.draft) | .tag_name')" = "$GITHUB_REF_NAME"
+          gh api --method PATCH "$draft" -F draft=false -f make_latest=true --silent
+          if [[ -n "$previous" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=false --silent
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/latest -f sha="$GITHUB_SHA" --silent
+          fi

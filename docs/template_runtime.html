@@ -137,7 +137,7 @@
   <p class="lead">这是承载关系说明，不是业务前端。业务前端是 <code>frontend</code> 按 <code>frontend_cfg.enabled</code> 提供的标准化页面，和这份说明不是同一个东西。</p>
   <p class="facts">
     <span><b>runtime</b> 选配置、监听、调度、容错</span>
-    <span><b>调用方</b> test_ui 多协议，frontend 一种协议</span>
+    <span><b>调用方</b> test_ui、frontend、可选原生窗口</span>
     <span><b>弹框</b> 86vw × 84vh，步骤全部展开</span>
   </p>
 
@@ -150,7 +150,7 @@
         <div class="faces">
           <div class="chip">
             <h3>选配置</h3>
-            <p>debug 用 example_files/config_local.yaml，其他用 conf/config.yaml。</p>
+            <p>普通程序按模式选配置，macOS 应用包从用户目录读取。</p>
           </div>
           <div class="chip">
             <h3>监听</h3>
@@ -171,7 +171,7 @@
       <p class="zone-label">调用方 · 在 runtime 外面</p>
       <button class="block caller" type="button" data-open="callers">
         <h2>调用已挂上的 API</h2>
-        <p class="zone-note">enabled 只决定是否把这个面提供出来。不插进 runtime 四面。</p>
+        <p class="zone-note">两个页面各有监听开关。原生窗口由构建标签 gui 选择。</p>
         <div class="callers">
           <div class="chip">
             <h3>test_ui</h3>
@@ -180,6 +180,10 @@
           <div class="chip">
             <h3>frontend</h3>
             <p>标准化页面。只走一种协议，不在页面里改选协议。</p>
+          </div>
+          <div class="chip">
+            <h3>原生窗口</h3>
+            <p>主线程处理窗口事件。关窗后服务继续运行。</p>
           </div>
         </div>
       </button>
@@ -198,7 +202,7 @@
     <section class="step">
       <h3>选配置</h3>
       <p><code>setupApp</code> 读编译时注入的 <code>mRunMode</code>。值是 debug、test、release。空值按 debug。</p>
-      <p>main 随后改配置路径。debug 用 <code>./example_files/config_local.yaml</code>。test 与 release 用 <code>./conf/config.yaml</code>。路径相对进程当前目录。<code>setupApp</code> 里先拼的可执行目录路径会被这两条盖掉。</p>
+      <p>普通服务按工作目录读配置。debug 用 <code>./example_files/config_local.yaml</code>，test 与 release 用 <code>./conf/config.yaml</code>。桌面 ZIP 的 test 与 release 包从可执行文件旁读取 <code>conf/config.yaml</code>。macOS 应用包各模式都用 <code>~/Library/Application Support/&lt;项目名&gt;/conf/config.yaml</code>，日志和相对路径的 SQLite 文件也放在同一项目目录下。</p>
       <p><code>SyncConfigFile</code> 打印即将加载的路径。读失败或解析失败时记日志并 <code>os.Exit(1)</code>。目标文件不存在，或内容为空，先写入 <code>generateDefaultConfig</code> 再加载。生成的缺省只监听 <code>127.0.0.1</code>。对外部署改配置里的地址，代码不替它改。</p>
       <p>邮件未配置齐全只日志提示，不阻断启动；验证码仍按原流程记录 INFO。</p>
     </section>
@@ -245,7 +249,7 @@
     <button type="button" data-close>关闭</button>
   </div>
   <div class="body">
-    <p class="intro">两个调用方全部展开。它们调用已经挂上的 API，不插进 runtime 的选配置、监听、调度、容错。</p>
+    <p class="intro">三个调用方共享已注册的业务方法。程序仍由 main 负责启动和退出。</p>
 
     <section class="step">
       <h3>test_ui · 多协议 API 调试台</h3>
@@ -257,10 +261,17 @@
 
     <section class="step">
       <h3>frontend · 一种协议的标准化页面</h3>
-      <p>debug、test、release 都会调用 <code>FrontendServicesStart</code>。配置段缺失，或 <code>enabled</code> 为 false：不监听，进程继续等信号。embed 仍留在二进制里，关的是监听。</p>
+      <p>debug、test、release 都会调用 <code>FrontendServicesStart</code>。配置段缺失或 <code>enabled</code> 为 false 时跳过监听，保留嵌入资源。这不影响原生窗口。</p>
       <p>启用但地址为空，或 port 不在 1 到 65535：<code>Validate</code> 返回错误，main 因此 return，已启动的 API 和调度由 defer 停下。生成缺省地址是 <code>127.0.0.1:7100</code>。示例文件是 <code>127.0.0.1:13006</code>。真正监听以被选中的配置文件为准。</p>
       <p>文件来自 <code>frontend/dist</code> 的 embed。只对存在的普通文件响应 GET 和 HEAD。这里没有多协议切换，也没有业务代理。模板页是这个调用方的壳，只承担一种协议的标准化页面；要在页面里改选协议，用 test_ui。</p>
       <p>退出时若服务已启动，Shutdown 最多等 5 秒。<code>frontend_cfg.enabled</code> 只决定是否把这个页面提供出来。</p>
+    </section>
+
+    <section class="step">
+      <h3>原生窗口 · 可选桌面构建</h3>
+      <p>带 <code>gui</code> 标签的构建默认显示窗口并尝试创建系统托盘。设置 <code>gui_cfg.enabled: false</code> 可同时关闭两者。点击托盘可恢复窗口。托盘不可用时，macOS 可从 Dock 恢复，其他平台保留窗口供系统最小化。</p>
+      <p>main 处理完 frontend 的启动结果后，无桌面构建等待退出信号，桌面构建在主线程处理窗口事件。关窗后服务继续运行。真正退出时由 main 依次关闭 frontend、停止 API、停止 Policy 并等待在途任务、关闭 storage。调试台随进程结束。</p>
+      <p>窗口操作留在本地。业务调用沿用已注册的 Ability 和 <code>api_executer.APIExecuter</code>。进程内调用同样使用 <code>tools/call</code>、<code>name</code> 和 <code>arguments</code>，并检查返回的 <code>isError</code>。</p>
     </section>
   </div>
 </dialog>

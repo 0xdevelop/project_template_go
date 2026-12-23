@@ -8,6 +8,11 @@ APP_DIR="/${APP_NAME}"
 
 SYSTEMD_PATH="/etc/systemd/system"
 
+if dpkg-query --search "${APP_DIR}/${APP_NAME}" >/dev/null 2>&1; then
+    echo "${APP_NAME} 由 dpkg 管理，请使用 APT 升级或卸载。" >&2
+    exit 1
+fi
+
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 PARENT_DIR=$(dirname ${SCRIPT_DIR})
 

@@ -50,6 +50,7 @@ func newDeliveryFixture(t *testing.T, emailConfig *api_auth_config.EmailConfig) 
 	f := &deliveryFixture{}
 	previousConfig, previousAuth := config.GlobalConfig, api_auth_config.CurrentCfgAuth
 	previousLogger, previousSender := verificationCodeInfof, sendEmailRequest
+	dbPath := filepath.Join(t.TempDir(), "verification.db")
 	t.Cleanup(func() {
 		storage.CloseStorage()
 		config.GlobalConfig = previousConfig
@@ -59,7 +60,7 @@ func newDeliveryFixture(t *testing.T, emailConfig *api_auth_config.EmailConfig) 
 	})
 	interval := 60
 	api_auth_config.CurrentCfgAuth = &api_auth_config.AuthConfig{Email: emailConfig, Verification: &api_auth_config.VerificationConfig{CodeTTLSeconds: 600, MaxAttempts: 3, SendIntervalSeconds: &interval, HourlySendLimit: 5, CodeHashSecret: "fixture-only-32-character-secret-hash-key"}}
-	config.GlobalConfig = &config.FileConfig{StorageCfg: storage_config.Default(filepath.Join(t.TempDir(), "verification.db"))}
+	config.GlobalConfig = &config.FileConfig{StorageCfg: storage_config.Default(dbPath)}
 	if storage.OpenStorage() != nil || storage.GormAutoMigrate() != nil {
 		t.Fatal("SQLite fixture setup failed")
 	}

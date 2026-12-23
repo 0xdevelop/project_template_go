@@ -1,228 +1,112 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
 
-set -e
+if (( $# > 1 )); then echo 'Usage: ./git_tag.sh [auto]' >&2; exit 2; fi
+config=config/config.go
+current=$(awk -F '"' '/^[[:space:]]*ProjectVersion[[:space:]]*=/ {print $2}' "$config")
+if [[ ! $current =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "无法读取 $config 中的版本号" >&2
+    exit 1
+fi
 
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/scripts/release_cleanup.sh"
+IFS=. read -r major minor patch <<< "${current#v}"
+# 保留旧版只读查询。实际清理由 Actions 按成功发布的版本决定。
+if [[ ${1:-} == -get_pre_del_tag_name ]]; then
+    if (( patch == 0 )); then
+        if (( minor == 0 )); then
+            if (( major == 0 )); then echo '没有更早版本' >&2; exit 1; fi
+            major=$((major - 1))
+            minor=1000
+        fi
+        minor=$((minor - 1))
+        patch=1000
+    fi
+    echo "Pre Del Tag With  $major.$minor.$((patch - 1))"
+    exit 0
+fi
 
-ProductName=$(grep ProjectName ./config/config.go | awk -F '"' '{print $2}' | sed 's/\"//g')
-Product_version_key="ProjectVersion"
-VersionFile=./config/config.go
+# 只从配置向前递增，发布失败也保留已写入的版本。
+patch=$((patch + 1))
+if (( patch == 1000 )); then patch=0; minor=$((minor + 1)); fi
+if (( minor == 1000 )); then minor=0; major=$((major + 1)); fi
+next="v$major.$minor.$patch"
+case "${1:-auto}" in
+    auto) ;;
+    *) echo 'Usage: ./git_tag.sh [auto]' >&2; exit 2 ;;
+esac
 
-CURRENT_VERSION=$(grep ${Product_version_key} $VersionFile | awk -F '"' '{print $2}' | sed 's/\"//g')
+changes=$(git status --porcelain --untracked-files=all)
+if [[ $(git symbolic-ref --quiet --short HEAD) != main || -n $changes ]]; then
+    echo '请先核对并提交在途改动，在干净的 main 上发版。' >&2
+    exit 1
+fi
+if git show-ref --verify --quiet "refs/tags/$next"; then
+    echo "版本号已使用: $next" >&2
+    exit 1
+fi
+remotes=$(git remote)
+if [[ -z $remotes ]]; then echo '缺少发布远端' >&2; exit 1; fi
 
-NEXT_VERSION=""
+echo "$current → $next"
+edit="s/^([[:space:]]*ProjectVersion[[:space:]]*=[[:space:]]*\")[^\"]+\"/\\1$next\"/"
+if [[ $(uname -s) == Darwin ]]; then
+    sed -E -i '' "$edit" "$config"
+else
+    sed -E -i "$edit" "$config"
+fi
+bash ./gen_api_docs.sh
 
-OS_TYPE="Unknown"
-GetOSType() {
-    uNames=`uname -s`
-    osName=${uNames: 0: 4}
-    if [ "$osName" == "Darw" ] # Darwin
-    then
-        OS_TYPE="Darwin"
-    elif [ "$osName" == "Linu" ] # Linux
-    then
-        OS_TYPE="Linux"
-    elif [ "$osName" == "MING" ] # MINGW, windows, git-bash
-    then
-        OS_TYPE="Windows"
+# 沿用发布提交标记生成 changelog，历史记录保留。
+previous=$(git log --fixed-strings --grep='Release:--:' --format='%H' -n 1 HEAD)
+if [[ -z $previous ]]; then previous=$(git rev-list --max-parents=0 HEAD | tail -n 1); fi
+range="$previous..HEAD"
+count=$(git rev-list --count "$range")
+message="Release:--: ${next}_$(date -u +%Y-%m-%d_%H:%M:%S)_UTC"
+mkdir -p changelog
+{
+    echo "## $next ChangeLog"
+    echo
+    echo "- $message"
+    echo "- Range: $range"
+    echo "- Commits: $count"
+    echo
+    echo "###  commit infos"
+    echo
+    if (( count == 0 )); then
+        echo "- (no commits between releases)"
+        echo "- (no file changes)"
     else
-        OS_TYPE="Unknown"
+        stat=$(git diff --shortstat "$range")
+        echo "- ${stat:-(no file changes)}"
+        echo
+        echo '```'
+        git diff --stat "$range"
+        echo '```'
     fi
-}
-GetOSType
-
-function to_run() {
-    if [ -z "$1" ]; then
-        baseStr=$(echo ${CURRENT_VERSION} | cut -d'.' -f1)     # Get the base version (v0)
-        base=${baseStr//v/}                                       # Get the base version (0)
-        major=$(echo ${CURRENT_VERSION} | cut -d'.' -f2)       # Get the major version (0)
-        minor=$(echo ${CURRENT_VERSION}| cut -d'.' -f3)       # Get the minor version (1)
-
-        minor=$((minor+1))                          # Increment the minor version
-        if ((minor==1000)); then                     # Check if minor version is 100
-            minor=0                                 # Reset minor version to 0
-            major=$((major+1))                      # Increment major version
-        fi
-
-        if ((major==1000)); then                     # Check if major version is 100
-            major=0                                 # Reset major version to 0
-            base=$((base+1))                        # Increment base version
-        fi
-
-        NEXT_VERSION="v${base}.${major}.${minor}"
-        return 0
-    elif [ "$1" == "custom" ]; then
-        echo "============================ ${ProductName} ============================"
-        echo "  1、release [-${ProductName}-]"
-        echo "  current version [-${CURRENT_VERSION}-]"
-        echo "======================================================================"
-        read -p "$(echo -e "please input version string [example；v0.0.1]")" inputString
-        if [[ "$inputString" =~ ^v.* ]]; then
-            NEXT_VERSION=${inputString}
-        else
-            NEXT_VERSION=v${inputString}
-        fi
-        return 0
+    echo
+    echo "### commit messages"
+    echo
+    if (( count == 0 )); then
+        echo "- (no commits between releases)"
     else
-        return 1
+        git log --reverse --date=short --pretty=tformat:"- %ad %h %s" "$range"
     fi
-}
+} > "changelog/$next.md"
 
-function get_pre_del_version_no {
-    local v_str=$1
-    baseStr=$(echo $v_str | cut -d'.' -f1)     # Get the base version (v0)
-    base=${baseStr//v/}                                       # Get the base version (0)
-    major=$(echo $v_str | cut -d'.' -f2)       # Get the major version (0)
-    minor=$(echo $v_str | cut -d'.' -f3)       # Get the minor version (1)
+git add -- "$config" docs/api_methods.md "changelog/$next.md"
+git diff --cached --check
+bash ./build.sh
+git diff --exit-code --stat
+git commit -m "$message"
+git tag --no-sign "$next"
 
-    if ((minor>0)); then                      # Check if minor version is more than 0
-        minor=$((minor-1))                     # Decrement the minor version
-    else
-        minor=999                              # Reset minor version to 99
-        if ((major>0)); then                   # Check if major version is more than 0
-            major=$((major-1))                 # Decrement major version
-        else
-            major=999                           # Reset major version to 99
-            if ((base>0)); then                # Check if base version is more than 0
-                base=$((base-1))               # Decrement base version
-            else
-                echo "Error: Version cannot be decremented."
-                exit 1
-            fi
-        fi
+# 一次推送分支和轻量版本标签。latest 只在 Actions 发布成功后更新。
+failed=0
+for remote in $remotes; do
+    if ! git push --atomic "$remote" refs/heads/main "refs/tags/$next"; then
+        echo "请核对远端后重试 git push --atomic $remote refs/heads/main refs/tags/$next" >&2
+        failed=1
     fi
-
-    pre_v_no="${base}.${major}.${minor}"
-    echo $pre_v_no
-}
-
-function git_handle_ready() {
-    echo "Current Version With "${CURRENT_VERSION}
-    echo "Next Version With "${NEXT_VERSION}
-
-    sed -i -e "s/\(${Product_version_key}[[:space:]]*=[[:space:]]*\"\)${CURRENT_VERSION}\"/\1${NEXT_VERSION}\"/" $VersionFile
-
-    if [[ $OS_TYPE == "Darwin" ]]; then
-        echo "rm darwin cache"
-        rm -rf $VersionFile"-e"
-    fi
-}
-
-function find_prev_release_commit() {
-    git log --fixed-strings --grep='Release:--:' --format='%H' -n 1 HEAD || true
-}
-
-function gen_changelog_if_possible() {
-    local out_dir out_file prev_release_sha range_end range
-    out_dir="changelog"
-    mkdir -p "${out_dir}"
-
-    out_file="${out_dir}/${NEXT_VERSION}.md"
-
-    prev_release_sha="$(find_prev_release_commit)"
-    range_end="HEAD"
-
-    if [ -z "${prev_release_sha}" ]; then
-        prev_release_sha="$(git rev-list --max-parents=0 HEAD | tail -n 1)"
-        range="${prev_release_sha}..${range_end}"
-        echo "[changelog] no previous Release marker found, use range ${range}"
-        local prev_label="root(${prev_release_sha:0:7})"
-    else
-        range="${prev_release_sha}..${range_end}"
-        echo "[changelog] previous Release marker: ${prev_release_sha}"
-        local prev_label="${prev_release_sha:0:7}"
-    fi
-
-    local commit_count
-    commit_count="$(git rev-list --count "${range}" 2>/dev/null || echo 0)"
-
-    {
-        echo "## ${NEXT_VERSION} ChangeLog"
-        echo
-        echo "- Release:--: ${NEXT_VERSION}_$(date -u +"%Y-%m-%d_%H:%M:%S")_UTC"
-        echo "- Range: ${range}"
-        echo "- Commits: ${commit_count}"
-        echo
-
-        echo "###  commit infos"
-        echo
-        if [[ "${commit_count}" == "0" ]]; then
-            echo "- (no commits between releases)"
-            echo "- (no file changes)"
-        else
-            local shortstat
-            shortstat="$(git diff --shortstat "${range}" 2>/dev/null || true)"
-            if [ -n "${shortstat}" ]; then
-                echo "- ${shortstat}"
-            else
-                echo "- (no file changes)"
-            fi
-            echo
-            echo '```'
-            git diff --stat "${range}" 2>/dev/null || true
-            echo '```'
-        fi
-        echo
-
-        echo "### commit messages"
-        echo
-        if [[ "${commit_count}" == "0" ]]; then
-            echo "- (no commits between releases)"
-        else
-            git log --reverse --date=short --pretty=format:"- %ad %h %s" "${range}" || true
-        fi
-        echo
-    } > "${out_file}"
-
-    echo "[changelog] wrote ${out_file}"
-}
-
-function gen_api_docs() {
-  ./gen_api_docs.sh "${NEXT_VERSION}"
-}
-
-function git_handle_push() {
-    local current_version_no=${CURRENT_VERSION//v/}
-    local next_version_no=${NEXT_VERSION//v/}
-    local pre_del_version_no=$(get_pre_del_version_no "$current_version_no")
-    echo "Pre Del Version With v"${pre_del_version_no}
-
-    gen_changelog_if_possible \
-    && gen_api_docs \
-    && git add . \
-    && git commit -m "Release:--: v${next_version_no}_$(date -u +"%Y-%m-%d_%H:%M:%S")"_"UTC" \
-    && git tag v${next_version_no} \
-    && git tag -f latest v${next_version_no} \
-    || return
-
-    for remote in $(git remote)
-    do
-        echo "Pushing to ${remote}..."
-        git push --delete ${remote} latest \
-        && git push ${remote} \
-        && git push ${remote} latest \
-        && git push ${remote} v${next_version_no} \
-        || return
-    done
-    release_delete_local_tag_if_present "v${pre_del_version_no}"
-}
-
-handle_input(){
-    if [[ $1 == "-get_pre_del_tag_name" ]]; then
-        pre_tag=$(get_pre_del_version_no "${CURRENT_VERSION}")
-        echo "Pre Del Tag With " "$pre_tag"
-    elif [ -z "$1" ] || [ "$1" == "auto" ]; then
-
-        if to_run "$1"; then
-            git_handle_ready
-            git_handle_push
-            echo "Complated"
-        else
-            echo "Invalid argument normal"
-        fi
-    else
-        echo "Invalid argument"
-    fi
-}
-
-handle_input "$@"
+done
+exit "$failed"

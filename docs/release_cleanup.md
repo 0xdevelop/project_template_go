@@ -1,9 +1,11 @@
-# Release cleanup: absence is an idempotent no-op
+# 发布版本的保留与清理
 
-Template responsibility: `scripts/release_cleanup.sh`, sourced by the unchanged no-argument tag entry and the existing RemoveOldRelease stage. Version calculation, build invocation and three-stage release order are unchanged.
+只有 `Build` 已公开 Release 并推进 `latest` 后，`RemoveOldRelease` 才运行 [release_cleanup.sh](../scripts/release_cleanup.sh)。本地发版脚本不删除标签，历史变更记录保留。
 
-Local tag: `git show-ref --verify --quiet` exit 1 means absent; other failures propagate. An existing tag is deleted normally; deletion failures propagate.
+脚本分页读取 Release 和标签。候选版本必须是正式公开的 `v主.次.补丁` 版本，包含非空的 `release` 和 `test` 产物，所有资产均已上传。旧版只有两个 ZIP 也参与保留。草稿、预发布、裸标签和缺包版本不占名额。
 
-Remote Release: a successful paginated `gh api repos/<repo>/releases?per_page=100` inventory proves whether the exact tag exists. Missing is a no-op. Failed inventory (network/auth/rate-limit/server) fails rather than being treated as missing. A selected existing release deletion must succeed. Remote tag: `git ls-remote --exit-code --refs --tags` exit 2 means no match; all other failures propagate; delete errors propagate. No `|| true` catch-all is used.
+按版本号数值排序，保留最近两次成功交付。例如 `v0.0.11` 失败时，`v0.0.12` 发布后可以保留 `v0.0.12` 和 `v0.0.10`。只删除更早的成功 Release 及其仍存在的同名远端版本标签。
 
-Regression: `python3 scripts/test_release_cleanup.py` tests 12 stubbed command cases, including absent/present/exact-name/nonzero network/auth/server/deletion failures, with no real remote writes. Product-specific preserved versions must be guarded before invoking the generic helper. This task does not execute live tag/release cleanup or a release entry.
+清单读取失败、当前版本与 `latest` 指向不一致、上一成功版本缺少标签时，停止清理。删除失败时查看该作业的记录，核对已完成的操作。清理失败单独报告，保留已经交付的版本。
+
+离线回归运行 `python3 scripts/test_release_cleanup.py`。用例以本地命令替身模拟分页、断档、失败与缺失，不访问远端。

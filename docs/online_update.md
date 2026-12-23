@@ -1,6 +1,6 @@
 # 在线升级
 
-用主程序命令手动升级或回退，不自动升级，也不在 systemd 启动前联网。
+本页适用于从 Linux 服务 ZIP 部署的实例。用主程序命令手动升级或回退，不自动升级，也不在 systemd 启动前联网。通过 APT、Homebrew 或 WinGet 安装的程序按[对应渠道](installation.md)升级。dpkg 管理的程序会拒绝 ZIP 覆盖和内置升级、回退。
 
 ```bash
 project_template_go update
@@ -18,10 +18,12 @@ project_template_go rollback project_template_go.bak_2026-12-11_13-00-00
 update:
   auto: false
   update_type: "github-release"
-  upstream_url: "https://github.com/0xdevelop/project_template_go/releases/latest/download/project_template_go_linux_release_{version}.zip"
+  upstream_url: "https://github.com/0xdevelop/project_template_go/releases/latest/download/project_template_go_linux_{arch}_release_{version}.zip"
 ```
 
-`auto` 只保留兼容，不再生效。`{version}` 用 GitHub latest release 的标签替换，不写死版本，也不把 tags 列表第一项当 latest。现行发布包文件名是 `project_template_go_linux_<release|test>_<version>.zip`，没有架构段。私有代码仓把 `upstream_url` 指到公开的 release 仓即可。
+`auto` 只保留兼容，不再生效。`{version}` 取 GitHub latest release 的标签。`{arch}` 取当前程序的 Go 架构，默认选择同架构的 Linux 无桌面 `release` 包。手动下载时，x86-64 选 `amd64`，AArch64 选 `arm64`。私有代码仓可将 `upstream_url` 指向公开的 release 仓。
+
+旧实例首次升级到双架构版本前，若仍使用原来的默认地址，请将文件名中的 `_linux_release_` 改为 `_linux_{arch}_release_`。旧版升级命令已支持该占位符。自定义发布源按实际文件名配置。
 
 默认安装根是 `/project_template_go`，系统级单元在 `/etc/systemd/system`。升级或回退成功后执行 `systemctl restart project_template_go.service`（不带 `--user`），一般需要 root 或 sudo。
 

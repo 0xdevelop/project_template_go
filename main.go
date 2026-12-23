@@ -15,6 +15,7 @@ import (
 	"github.com/0xdevelop/project_template_go/config"
 	"github.com/0xdevelop/project_template_go/custom_cmd"
 	"github.com/0xdevelop/project_template_go/frontend"
+	"github.com/0xdevelop/project_template_go/guis"
 	"github.com/0xdevelop/project_template_go/policy"
 	"github.com/0xdevelop/project_template_go/storage"
 	"github.com/0xdevelop/project_template_go/test_ui"
@@ -76,9 +77,13 @@ func setupApp() {
 	if err != nil {
 		panic("cannot resolve executable resource root")
 	}
+	dataRoot, err := app_path.DataRoot(root, config.ProjectName)
+	if err != nil {
+		panic("cannot resolve writable data root")
+	}
 	config.CurrentApp.AppRunAsDir = root
-	config.CurrentApp.AppLogPath = filepath.Join(root, "logs")
-	config.CurrentApp.AppConfigFilePath = filepath.Join(root, "conf/config.yaml")
+	config.CurrentApp.AppLogPath = filepath.Join(dataRoot, "logs")
+	config.CurrentApp.AppConfigFilePath = filepath.Join(dataRoot, "conf/config.yaml")
 
 	config.CurrentApp.GitCommitHash = mGitCommitHash
 	config.CurrentApp.GitCommitTime = mGitCommitTime
@@ -87,6 +92,17 @@ func setupApp() {
 	config.CurrentApp.PackageTime = mPackageTime
 
 	custom_cmd.HandleCustomCmds(os.Args, config.CurrentApp)
+
+	if !app_path.InMacAppBundle(root) {
+		if runMode == xjbBox.RunModeDebug {
+			config.CurrentApp.AppConfigFilePath = "./example_files/config_local.yaml"
+		} else if !guis.Compiled() {
+			config.CurrentApp.AppConfigFilePath = "./conf/config.yaml"
+		}
+	}
+	if err := os.MkdirAll(config.CurrentApp.AppLogPath, 0755); err != nil {
+		panic("cannot create log directory")
+	}
 
 	xjbBox.SetupXJB(config.CurrentApp.AppName,
 		config.CurrentApp.CurrentRunMode,
@@ -104,12 +120,6 @@ func main() {
 
 	defer common.PanicHandler()
 
-	if config.CurrentApp.CurrentRunMode == xjbBox.RunModeDebug {
-		config.CurrentApp.AppConfigFilePath = "./example_files/config_local.yaml"
-	} else {
-		config.CurrentApp.AppConfigFilePath = "./conf/config.yaml"
-	}
-
 	config.SyncConfigFile(func(err error) {
 		if err != nil {
 			xjb_log.LogErrorf("config file not loaded，stop proc：%v", err)
@@ -120,8 +130,6 @@ func main() {
 		xjb_log.LogErrorf("config file loaded，but config file is null, stop proc")
 		os.Exit(1)
 	}
-
-	// All run modes use the executable-owned configuration selected in setupApp.
 
 	if err := storage.OpenStorage(); err != nil {
 		xjb_log.LogErrorf("storage open failed: %v", err)
@@ -163,6 +171,15 @@ func main() {
 			}
 		}()
 	}
-	common.LoadSigHandle(nil, nil)
-
+	guiCfg := config.GlobalConfig.GuiCfg
+	if !guis.Compiled() || (guiCfg != nil && !guiCfg.Enabled) {
+		common.LoadSigHandle(nil, nil)
+		return
+	}
+	ctx, stop := common.NotifyExitContext()
+	defer stop()
+	common.LogDebugStartup()
+	if err := guis.Run(ctx, stop, config.ProjectName); err != nil {
+		xjb_log.LogErrorf("gui stopped: %v", err)
+	}
 }

@@ -2,119 +2,80 @@ name: Release_Build
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  Test:
+    uses: ./.github/workflows/build.yml
+
   release:
-    runs-on: ubuntu-latest
+    needs: Test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     outputs:
-      UPLOAD_URL: ${{ steps.stepCreateRelease.outputs.upload_url }}
+      release_id: ${{ steps.draft.outputs.release_id }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Get latest tag
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the version and create a new draft
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "LATEST_TAG=$(git tag | grep -v '^latest$' | sort -V | tail -n1)" >> $GITHUB_ENV
-
-      - name: Bump version and push tag
-        id: tag-version
-        uses: mathieudutour/github-tag-action@v7
-        with:
-          tag_prefix: ""
-          custom_tag: ${{ env.LATEST_TAG }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Step GitHub release
-        id: stepCreateRelease
-        uses: ncipollo/release-action@v1
-        with:
-          skipIfReleaseExists: 'true'
-          tag: ${{ env.LATEST_TAG }}
-          name: ${{ env.LATEST_TAG }}
-          bodyFile: changelog/${{ env.LATEST_TAG }}.md
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$GITHUB_REF" = "refs/tags/$GITHUB_REF_NAME"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor HEAD origin/main
+          for ref in HEAD origin/main; do
+            version=$(git show "$ref:config/config.go" | awk -F '"' '/^[[:space:]]*ProjectVersion[[:space:]]*=/ {print $2}')
+            test "$GITHUB_REF_NAME" = "$version"
+          done
+          test -s "changelog/$GITHUB_REF_NAME.md"
+          repo="repos/$GITHUB_REPOSITORY"
+          tags=$(gh api --paginate "$repo/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$GITHUB_REF_NAME" <<< "$tags"; then
+            echo "Release already exists for $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          id=$(gh api --method POST "$repo/releases" -f tag_name="$GITHUB_REF_NAME" \
+            -f target_commitish="$GITHUB_SHA" -f name="$GITHUB_REF_NAME" \
+            -F body=@"changelog/$GITHUB_REF_NAME.md" -F draft=true --jq .id)
+          [[ "$id" =~ ^[0-9]+$ ]]
+          echo "release_id=$id" >> "$GITHUB_OUTPUT"
 
   Build:
-    runs-on: ubuntu-latest
     needs: release
-    steps:
-      - name: CheckOut
-        uses: actions/checkout@v7
-
-      - name: Set APP_VERSION env
-        run: echo APP_VERSION=$(echo ${GITHUB_REF} | rev | cut -d'/' -f 1 | rev ) >> ${GITHUB_ENV}
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-
-      - name: Build Project
-        shell: /usr/bin/bash -e {0}
-        run: |
-          chmod a+x ./build.sh \
-          && bash ./build.sh \
-          && bash ./build.sh test
-
-      - name: Upload binaries
-        uses: 0xdevelop/actions_upload_file_to_release_assets@latest
-        with:
-          path: ./build/upload_tmp_dir/*.zip
+    if: needs.release.outputs.release_id != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build.yml
+    with:
+      release_id: ${{ needs.release.outputs.release_id }}
 
   RemoveOldRelease:
-    runs-on: ubuntu-latest
     needs: Build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    # 清理失败单独报告，已交付的版本仍然有效。
+    continue-on-error: true
     steps:
-      - name: CheckOut
-        uses: actions/checkout@v7
-
-      - name: Set APP_VERSION env
-        run: |
-          APP_VERSION=$(echo ${GITHUB_REF} | rev | cut -d'/' -f 1 | rev ) \
-
-          function get_pre_del_tag {
-              local v_str=$1
-              baseStr=$(echo $v_str | cut -d'.' -f1)
-              base=${baseStr//v/}
-              major=$(echo $v_str | cut -d'.' -f2)
-              minor=$(echo $v_str | cut -d'.' -f3)
-
-              if ((minor>0)); then
-                  minor=$((minor-1))
-              else
-                  minor=999
-                  if ((major>0)); then
-                      major=$((major-1))
-                  else
-                      major=999
-                      if ((base>0)); then
-                          base=$((base-1))
-                      else
-                          echo "Error: Version cannot be decremented."
-                          exit 1
-                      fi
-                  fi
-              fi
-
-              pre_v_no="v${base}.${major}.${minor}"
-              echo $pre_v_no
-          }
-
-          APP_OLD_VERSION=$(get_pre_del_tag $(get_pre_del_tag $APP_VERSION))
-
-          echo "Old version to remove: ${APP_OLD_VERSION}"
-          echo APP_OLD_VERSION=${APP_OLD_VERSION} >> ${GITHUB_ENV}
-
-      - name: Remove Old Release
-        run: |
-          source ./scripts/release_cleanup.sh
-          release_remove_old_if_present "$APP_OLD_VERSION" "$GITHUB_REPOSITORY"
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Keep the two newest published versions
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash ./scripts/release_cleanup.sh

@@ -32,7 +32,7 @@ const (
 	ProjectName             = "project_template_go"
 	ProjectVersion          = "v0.0.21"
 	ProjectBundleID         = "com.project_template_go.project_template_go"
-	OnlineUpdateUpstreamURL = "https://github.com/0xdevelop/project_template_go/releases/latest/download/project_template_go_linux_release_{version}.zip"
+	OnlineUpdateUpstreamURL = "https://github.com/0xdevelop/project_template_go/releases/latest/download/project_template_go_linux_{arch}_release_{version}.zip"
 	apiPortDefault          = 7095
 )
 
@@ -47,6 +47,10 @@ type TestUIConfig struct {
 	Port        int    `yaml:"port" json:"port" toml:"port"`
 }
 
+type GuiConfig struct {
+	Enabled bool `yaml:"enabled" json:"enabled" toml:"enabled" comment:"显示原生窗口。关闭窗口只隐藏界面，服务继续运行"`
+}
+
 type OnlineUpdateConfig struct {
 	Auto        bool   `yaml:"auto" json:"auto" toml:"auto" comment:"保留兼容，不再用于启动时自动升级；请用命令 update"`
 	UpdateType  string `yaml:"update_type" json:"update_type" toml:"update_type" comment:"取包方式，目前为 github-release"`
@@ -59,6 +63,7 @@ type FileConfig struct {
 	LegacyMysql *storage_config.LegacyMysqlConfig `yaml:"mysql_cfg" json:"mysql_cfg" toml:"mysql_cfg"`
 	ApiCfg      *api_config.ApiConfig             `toml:"api_cfg" yaml:"api_cfg" json:"api_cfg" comment:"API configurations"`
 	FrontendCfg *frontend_config.FrontendConfig   `yaml:"frontend_cfg" json:"frontend_cfg" toml:"frontend_cfg" comment:"前端页面服务配置"`
+	GuiCfg      *GuiConfig                        `yaml:"gui_cfg" json:"gui_cfg" toml:"gui_cfg" comment:"原生窗口。仅 -tags gui 构建生效；缺省或 enabled true 时显示窗口"`
 	TestUICfg   *TestUIConfig                     `yaml:"test_ui_cfg" json:"test_ui_cfg" toml:"test_ui_cfg" comment:"开发测试台"`
 	AuthCfg     *api_auth_config.AuthConfig       `yaml:"auth_cfg" json:"auth_cfg" toml:"auth_cfg" comment:"Auth configurations"`
 	PolicyCfg   *policy_config.PolicyConfig       `yaml:"policy_cfg" json:"policy_cfg" toml:"policy_cfg" comment:"Policy scheduling configurations"`
@@ -219,17 +224,19 @@ func LoadConfig(file string) error {
 	if err := api_auth_config.ValidateEmailSelection(loadedConfig.AuthCfg); err != nil {
 		return err
 	}
-	if CurrentApp != nil {
-		root, pathErr := app_path.ExecutableDir()
+	if CurrentApp != nil && loadedConfig.StorageCfg != nil && loadedConfig.StorageCfg.Sqlite != nil {
+		dir, pathErr := app_path.ExecutableDir()
 		if pathErr != nil {
 			return pathErr
 		}
-		if loadedConfig.StorageCfg != nil && loadedConfig.StorageCfg.Sqlite != nil {
-			sqlite := loadedConfig.StorageCfg.Sqlite
-			sqlite.DBFilePath, pathErr = app_path.Resolve(root, sqlite.DBFilePath)
-			if pathErr != nil {
-				return pathErr
-			}
+		root, pathErr := app_path.DataRoot(dir, ProjectName)
+		if pathErr != nil {
+			return pathErr
+		}
+		sqlite := loadedConfig.StorageCfg.Sqlite
+		sqlite.DBFilePath, pathErr = app_path.Resolve(root, sqlite.DBFilePath)
+		if pathErr != nil {
+			return pathErr
 		}
 	}
 	GlobalConfig = loadedConfig
@@ -317,6 +324,9 @@ func generateDefaultConfig() *FileConfig {
 			Enabled:     true,
 			BindAddress: bindLocal,
 			Port:        apiPortDefault + 5,
+		},
+		GuiCfg: &GuiConfig{
+			Enabled: true,
 		},
 		TestUICfg: &TestUIConfig{
 			Enabled:     true,

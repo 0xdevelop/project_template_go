@@ -54,6 +54,8 @@ frontend_cfg: # 前端页面服务配置
   enabled: true
   bind_address: "127.0.0.1"
   port: 13006
+gui_cfg: # 原生窗口。仅 -tags gui 构建生效
+  enabled: true
 policy_cfg: # Policy scheduling configurations
   policy_duration: "10s" # 定期轮询事项执行完一次到下一次的间隔，Go duration 字符串
   workers_scaller: 5 # 最大异步并发 = CPU 数量 × 倍率
@@ -87,4 +89,4 @@ auth_cfg: # Auth configurations
 update: # 在线升级。用命令 update/rollback；auto 保留兼容，不再生效
   auto: false
   update_type: "github-release"
-  upstream_url: "https://github.com/0xdevelop/project_template_go/releases/latest/download/project_template_go_linux_release_{version}.zip"
+  upstream_url: "https://github.com/0xdevelop/project_template_go/releases/latest/download/project_template_go_linux_{arch}_release_{version}.zip"

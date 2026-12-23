@@ -1,51 +1,74 @@
 #!/usr/bin/env python3
-"""Offline command-contract regressions; git/gh are stubbed, never remote writes."""
+"""Offline regression checks for the release and tag retention policy."""
+import json
+import os
 from pathlib import Path
-import os, subprocess, tempfile
+import subprocess
+import tempfile
+
 repo = Path(__file__).resolve().parents[1]
 (repo / "tmp").mkdir(exist_ok=True)
-with tempfile.TemporaryDirectory(prefix="cleanup-test-", dir=repo/"tmp") as d:
-    root=Path(d); log=root/"calls"; bin=root/"bin"; bin.mkdir()
-    (bin/"git").write_text('''#!/bin/bash
-printf 'git %s\\n' "$*" >> "$CALL_LOG"
-case "$1" in
-show-ref) exit "${LOCAL_RC:-0}" ;;
-ls-remote) exit "${REMOTE_RC:-0}" ;;
-tag|push) exit "${DELETE_RC:-0}" ;;
-*) exit 99 ;;
+
+
+def release(number, **overrides):
+    tag = f"v0.0.{number}"
+    assets = [{"name": f"app_linux_{mode}_{tag}.zip", "state": "uploaded", "size": 8}
+              for mode in ("release", "test")]
+    return dict({"id": number, "tag_name": tag, "assets": assets}, **overrides)
+
+
+def tag(name, sha="head"):
+    return {"name": name, "commit": {"sha": sha}}
+
+
+with tempfile.TemporaryDirectory(prefix="cleanup-test-", dir=repo / "tmp") as directory:
+    root = Path(directory)
+    gh = root / "gh"
+    gh.write_text("""#!/bin/bash
+set -eu
+case "$*" in
+    'api --paginate repos/owner/repo/releases?per_page=100') target=releases ;;
+    'api --paginate repos/owner/repo/tags?per_page=100') target=tags ;;
+    'api --method DELETE repos/owner/repo/'*) target=${4#repos/owner/repo/}; echo "$target" >> calls ;;
+    *) exit 99 ;;
 esac
-''')
-    (bin/"gh").write_text('''#!/bin/bash
-printf 'gh %s\\n' "$*" >> "$CALL_LOG"
-if [[ $1 == api ]]; then
-  [[ ${API_RC:-0} == 0 ]] || exit "$API_RC"
-  printf '%s\\n' "${RELEASES:-}"
-else
-  exit "${DELETE_RC:-0}"
-fi
-''')
-    for p in bin.iterdir(): p.chmod(0o755)
-    cases=[
-      ("local-absent", "release_delete_local_tag_if_present v9.0.1", {"LOCAL_RC":"1"},0,False),
-      ("local-present", "release_delete_local_tag_if_present v9.0.1", {},0,True),
-      ("local-error", "release_delete_local_tag_if_present v9.0.1", {"LOCAL_RC":"128"},128,False),
-      ("both-absent", "release_remove_old_if_present v9.0.1 owner/repo", {"REMOTE_RC":"2"},0,False),
-      ("both-present", "release_remove_old_if_present v9.0.1 owner/repo", {"RELEASES":"v8.0.0\nv9.0.1"},0,True),
-      ("api-permission", "release_remove_old_if_present v9.0.1 owner/repo", {"API_RC":"4"},4,False),
-      ("api-network", "release_remove_old_if_present v9.0.1 owner/repo", {"API_RC":"1"},1,False),
-      ("api-server", "release_remove_old_if_present v9.0.1 owner/repo", {"API_RC":"22"},22,False),
-      ("remote-permission", "release_remove_old_if_present v9.0.1 owner/repo", {"REMOTE_RC":"128"},128,False),
-      ("release-delete-error", "release_remove_old_if_present v9.0.1 owner/repo", {"RELEASES":"v9.0.1","DELETE_RC":"1"},1,True),
-      ("tag-delete-error", "release_remove_old_if_present v9.0.1 owner/repo", {"DELETE_RC":"1"},1,True),
-      ("exact-tag-not-prefix", "release_remove_old_if_present v9.0.1 owner/repo", {"RELEASES":"v9.0.10","REMOTE_RC":"2"},0,False),
+if [[ "$target" == "$FAIL" ]]; then exit 22; fi
+if [[ "$2" == --paginate ]]; then cat "$target.json"; fi
+""")
+    gh.chmod(0o755)
+    current, previous, old = release(12), release(9), release(2)
+    refs = [tag("latest"), tag("v0.0.12"), tag("v0.0.9"), tag("v0.0.2")]
+    history = [previous, current, old]
+    deletes = ["releases/2", "git/refs/tags/v0.0.2"]
+    cases = [
+        ("first", [current], refs, "", 0, []),
+        ("two", [current, previous], refs, "", 0, []),
+        ("gap and numeric order", history, refs + [tag("v0.0.11")], "", 0, deletes),
+        ("skip drafts", history + [release(11, draft=True)], refs, "", 0, deletes),
+        ("skip prereleases", history + [release(11, prerelease=True)], refs, "", 0, deletes),
+        ("skip incomplete", history + [release(11, assets=current["assets"][:1])], refs, "", 0, deletes),
+        ("skip non-version", history + [release(1, tag_name="nightly")], refs, "", 0, deletes),
+        ("release not visible", [previous, old], refs, "", 5, []),
+        ("newer release visible", history + [release(13)], refs, "", 5, []),
+        ("latest stale", history, refs[1:] + [tag("latest", "old")], "", 5, []),
+        ("missing previous tag", history, refs[:2], "", 5, []),
+        ("old tag gone", history, refs[:-1], "", 0, deletes[:1]),
+        ("release inventory failure", history, refs, "releases", 22, []),
+        ("tag inventory failure", history, refs, "tags", 22, []),
+        ("release deletion failure", history, refs, deletes[0], 22, deletes[:1]),
+        ("tag deletion failure", history, refs, deletes[1], 22, deletes),
     ]
-    for name,cmd,extra,rc,deleted in cases:
-        log.write_text("")
-        env={"PATH":str(bin)+os.pathsep+os.environ["PATH"],"CALL_LOG":str(log),**extra}
-        p=subprocess.run(["/bin/bash","-c",'source "$1"; '+cmd,"test",str(repo/"scripts/release_cleanup.sh")],env=env,capture_output=True,text=True)
-        calls=log.read_text()
-        assert p.returncode==rc,(name,p.returncode,p.stderr,calls)
-        did_delete=any(x in calls for x in ["git tag -d", "git push", "gh release delete"])
-        assert did_delete==deleted,(name,calls)
-        if extra.get("API_RC"): assert "git ls-remote" not in calls
+    for name, releases, tags, fail, status, expected in cases:
+        for inventory, values in (("releases", releases), ("tags", tags)):
+            pages = [values[:1], values[1:]]
+            (root / f"{inventory}.json").write_text("\n".join(map(json.dumps, pages)))
+        (root / "calls").write_text("")
+        env = {"PATH": directory + os.pathsep + os.environ["PATH"], "FAIL": fail,
+               "RUNNER_TEMP": directory, "GITHUB_REPOSITORY": "owner/repo",
+               "GITHUB_REF_NAME": current["tag_name"], "GITHUB_SHA": "head"}
+        result = subprocess.run(["bash", str(repo / "scripts/release_cleanup.sh")],
+                                env=env, cwd=root, capture_output=True, text=True)
+        calls = (root / "calls").read_text().splitlines()
+        assert result.returncode == status, (name, result.returncode, result.stderr)
+        assert calls == expected, (name, calls)
     print(f"{len(cases)} cleanup regression cases PASS; no real git/gh deletion")

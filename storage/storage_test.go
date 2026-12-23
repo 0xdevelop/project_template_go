@@ -49,6 +49,7 @@ func TestStorageTaskPayloadColumnTypes(t *testing.T) {
 
 func TestStorageCloseWhileReading(t *testing.T) {
 	previous := config.GlobalConfig
+	dbPath := filepath.Join(t.TempDir(), "close.db")
 	t.Cleanup(func() {
 		_ = CloseStorage()
 		config.GlobalConfig = previous
@@ -57,7 +58,7 @@ func TestStorageCloseWhileReading(t *testing.T) {
 		Primary: "sqlite",
 		Sqlite: &storage_config.StorageSqliteConfig{
 			Enabled:            true,
-			XJBORMSqliteConfig: xjb_orm_sqlite.XJBORMSqliteConfig{DBFilePath: filepath.Join(t.TempDir(), "close.db")},
+			XJBORMSqliteConfig: xjb_orm_sqlite.XJBORMSqliteConfig{DBFilePath: dbPath},
 		},
 	}}
 	if err := OpenStorage(); err != nil {
@@ -178,6 +179,7 @@ func (storageTaskLegacyPayload) TableName() string { return "async_tasks" }
 
 func TestStorageTaskPayloadMigrationKeepsRows(t *testing.T) {
 	previous := config.GlobalConfig
+	dbPath := filepath.Join(t.TempDir(), "migration.db")
 	t.Cleanup(func() {
 		_ = CloseStorage()
 		config.GlobalConfig = previous
@@ -185,7 +187,7 @@ func TestStorageTaskPayloadMigrationKeepsRows(t *testing.T) {
 	config.GlobalConfig = &config.FileConfig{StorageCfg: &storage_config.StorageConfig{
 		Sqlite: &storage_config.StorageSqliteConfig{
 			Enabled:            true,
-			XJBORMSqliteConfig: xjb_orm_sqlite.XJBORMSqliteConfig{DBFilePath: filepath.Join(t.TempDir(), "migration.db")},
+			XJBORMSqliteConfig: xjb_orm_sqlite.XJBORMSqliteConfig{DBFilePath: dbPath},
 		},
 	}}
 	if err := OpenStorage(); err != nil {
@@ -223,6 +225,7 @@ func TestStorageTaskPayloadMigrationKeepsRows(t *testing.T) {
 
 func TestSqliteConcurrentReadAndRollback(t *testing.T) {
 	previous := config.GlobalConfig
+	dbPath := filepath.Join(t.TempDir(), "app.db")
 	t.Cleanup(func() {
 		_ = CloseStorage()
 		config.GlobalConfig = previous
@@ -232,7 +235,7 @@ func TestSqliteConcurrentReadAndRollback(t *testing.T) {
 			Sqlite: &storage_config.StorageSqliteConfig{
 				Enabled: true,
 				XJBORMSqliteConfig: xjb_orm_sqlite.XJBORMSqliteConfig{
-					DBFilePath: filepath.Join(t.TempDir(), "app.db"),
+					DBFilePath: dbPath,
 				},
 			},
 		},

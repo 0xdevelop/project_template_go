@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage:
 #   bash new_project.sh [module_path] <api_key_prefix>
-#   wget -qO- https://raw.githubusercontent.com/0xdevelop/project_template_go/main/new_project.sh | bash -s -- [module_path] <api_key_prefix>
+#   wget -qO- https://raw.githubusercontent.com/0xdevelop/project_template_go/latest/new_project.sh | bash -s -- [module_path] <api_key_prefix>
 #
 # Run from inside your project directory (already cloned or freshly created).
 # api_key_prefix 必填，只含小写字母数字与下划线且以 _ 结尾（如 svc_），只替换实例凭证前缀。
@@ -71,8 +71,10 @@ echo "Target   : ${TARGET_DIR}"
 echo ""
 
 # ── 1. Clone template into tmp ───────────────────────────────────────────────
-echo "[1/3] Cloning template..."
-git clone --depth=1 --quiet "${TEMPLATE_REPO}" "${SCAFFOLD}"
+echo "[1/3] Fetching template tag latest..."
+git init -q "${SCAFFOLD}"
+git -C "${SCAFFOLD}" fetch -q --depth=1 --no-tags "${TEMPLATE_REPO}" refs/tags/latest
+git -C "${SCAFFOLD}" checkout -q --detach FETCH_HEAD
 rm -rf "${SCAFFOLD}/.git"
 rm -f  "${SCAFFOLD}/new_project.sh"
 
@@ -117,19 +119,26 @@ echo "[3/3] Patching config/config.go..."
 NEW_BUNDLE_ID="com.${PROJECT_NAME}.${PROJECT_NAME}"
 CONFIG="${SCAFFOLD}/config/config.go"
 
+sed_in_place=(-i)
 if [[ "$OSTYPE" == "darwin"* ]]; then
-    sed -i '' \
-        -e "s|ProjectName     = \".*\"|ProjectName     = \"${PROJECT_NAME}\"|" \
-        -e "s|ProjectVersion  = \".*\"|ProjectVersion  = \"v0.0.1\"|" \
-        -e "s|ProjectBundleID = \".*\"|ProjectBundleID = \"${NEW_BUNDLE_ID}\"|" \
-        "${CONFIG}"
-else
-    sed -i \
-        -e "s|ProjectName     = \".*\"|ProjectName     = \"${PROJECT_NAME}\"|" \
-        -e "s|ProjectVersion  = \".*\"|ProjectVersion  = \"v0.0.1\"|" \
-        -e "s|ProjectBundleID = \".*\"|ProjectBundleID = \"${NEW_BUNDLE_ID}\"|" \
-        "${CONFIG}"
+    sed_in_place+=('')
 fi
+sed "${sed_in_place[@]}" -E \
+    -e "s|^([[:space:]]*ProjectName[[:space:]]*=[[:space:]]*)\"[^\"]*\"|\\1\"${PROJECT_NAME}\"|" \
+    -e 's|^([[:space:]]*ProjectVersion[[:space:]]*=[[:space:]]*)"[^"]*"|\1"v0.0.1"|' \
+    -e "s|^([[:space:]]*ProjectBundleID[[:space:]]*=[[:space:]]*)\"[^\"]*\"|\\1\"${NEW_BUNDLE_ID}\"|" \
+    "${CONFIG}"
+
+# 安装文档同时使用可执行文件名、Debian/Cask 包名和 WinGet 发布者。
+PACKAGE_NAME=$(printf '%s' "${PROJECT_NAME}" | tr '[:upper:]_' '[:lower:]-')
+PACKAGE_OWNER=${NEW_MODULE#*/}
+PACKAGE_OWNER=${PACKAGE_OWNER%%/*}
+sed "${sed_in_place[@]}" \
+    -e "s|0xdevelop\\.project-template-go|${PACKAGE_OWNER}.${PACKAGE_NAME}|g" \
+    -e "s|project-template-go|${PACKAGE_NAME}|g" \
+    -e "s|--repository 0xdevelop/|--repository ${PACKAGE_OWNER}/|g" \
+    -e "s|--license MIT|--license '<SPDX>'|g" \
+    "${SCAFFOLD}/docs/installation.md"
 
 # ── Rename template-named files in example_files/ ────────────────────────────
 while IFS= read -r -d '' f; do
@@ -189,6 +198,11 @@ if [[ "${API_KEY_PREFIX}" != "key_" ]]; then
     fi
 fi
 
+# 配置已重置为实例的初始版本，文档同样由实例注册表生成。
+if ! command -v go >/dev/null || ! (cd "${SCAFFOLD}" && GOWORK=off bash ./gen_api_docs.sh); then
+    echo "WARN: 请在新项目中补齐 Go 工具链并执行 ./gen_api_docs.sh 后再构建。" >&2
+fi
+
 # ── Copy to target and clean up ──────────────────────────────────────────────
 # Preserve existing LICENSE and README.md if present
 for f in LICENSE README.md; do
@@ -212,8 +226,10 @@ if [[ ! -f "${TARGET_DIR}/README.md" ]]; then
 - 全量协作契约：\`AGENTS.md\`
 - API 方法清单：\`docs/api_methods.md\`（\`gen_api_docs.sh\` 生成，禁手改）
 - 各功能域契约：\`docs/ability_*.md\`
+- [桌面构建与运行](docs/desktop.md)
+- [下载安装与命令行安装](docs/installation.md)
 - 产品验收闭环：\`docs/product_acceptance.md\`（GitHub assets 安装、业务结果与卸载实测；README 只保留本短链）
-- 发版入口：无参 \`./git_tag.sh\`
+- 提交前运行 \`./build.sh\`，只做本机预检可运行 \`./pre_build.sh\`。发版使用无参 \`./git_tag.sh\`。
 EOF
 fi
 
@@ -236,7 +252,8 @@ echo ""
 echo "Done! module: ${NEW_MODULE}"
 echo ""
 echo "Next steps:"
-echo "  git add . && git commit -m 'chore: init from project_template_go'"
+echo "  ./build.sh"
+echo "  验收通过后逐项核对并提交初始化文件。"
 if [[ "${NEED_LICENSE}" == "1" ]]; then
     echo "  为新项目补充 LICENSE（模板不代选许可证）"
 fi

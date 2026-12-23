@@ -1,7 +1,7 @@
 //go:build ignore
 
 // gen_api_docs.go 是 build-tag 隔离的文档生成器（与 tools.go 同款隔离方式，不属于任何包、
-// 不进任何构建），只由根目录 gen_api_docs.sh 经 `go run gen_api_docs.go [version]` 调用。
+// 不进任何构建），只由根目录 gen_api_docs.sh 经 `go run gen_api_docs.go [version|--check]` 调用。
 // 它从 api_supported_methods 方法注册表生成对外文档 docs/api_methods.md；生成物禁止手改。
 package main
 
@@ -23,7 +23,8 @@ const methodsDocPath = "docs/api_methods.md"
 
 func main() {
 	version := config.ProjectVersion
-	if len(os.Args) > 1 && os.Args[1] != "" {
+	check := len(os.Args) > 1 && os.Args[1] == "--check"
+	if !check && len(os.Args) > 1 && os.Args[1] != "" {
 		version = os.Args[1]
 	}
 
@@ -33,8 +34,12 @@ func main() {
 		fail("method registry is empty")
 	}
 
-	if err := writeMethodsDoc(methods, version); err != nil {
+	if err := writeMethodsDoc(methods, version, check); err != nil {
 		fail(err.Error())
+	}
+	if check {
+		fmt.Printf("[gen_api_docs] verified %s (%s, %d methods)\n", methodsDocPath, version, len(methods))
+		return
 	}
 	fmt.Printf(
 		"[gen_api_docs] wrote %s (%s, %d methods)\n",
@@ -55,7 +60,7 @@ type docSection struct {
 	methods      []api_supported_methods.SupportedMethod
 }
 
-func writeMethodsDoc(methods []api_supported_methods.SupportedMethod, version string) error {
+func writeMethodsDoc(methods []api_supported_methods.SupportedMethod, version string, check bool) error {
 	errorCodeTable, err := renderErrorCodeTable()
 	if err != nil {
 		return err
@@ -104,6 +109,16 @@ func writeMethodsDoc(methods []api_supported_methods.SupportedMethod, version st
 				return err
 			}
 		}
+	}
+	if check {
+		current, err := os.ReadFile(methodsDocPath)
+		if err != nil {
+			return err
+		}
+		if string(current) != doc.String() {
+			return fmt.Errorf("%s 与当前注册表或版本不一致，请运行 ./gen_api_docs.sh 后复核", methodsDocPath)
+		}
+		return nil
 	}
 	return os.WriteFile(methodsDocPath, []byte(doc.String()), 0644)
 }

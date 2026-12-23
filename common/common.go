@@ -1,6 +1,7 @@
 package common
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
@@ -42,34 +43,27 @@ func GetGlobalHttpClient(requestTimeout time.Duration) *http.Client {
 	}
 }
 
-func LoadSigHandle(cleanAction func(), testMethods []func()) {
-	if config.CurrentApp != nil && config.CurrentApp.CurrentRunMode == xjbBox.RunModeDebug {
-		testMethod(testMethods)
-	} else if config.CurrentApp == nil {
-		testMethod(testMethods)
-	}
-	// 创建一个信号通道
-	chSig := make(chan os.Signal, 1)
-	signal.Notify(chSig, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT, syscall.SIGKILL)
+// NotifyExitContext 在 INT、TERM、HUP、QUIT 到达时取消上下文。SIGKILL 不可捕获，不注册。
+func NotifyExitContext() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
+}
 
-	// 阻断主进程等待signal
-	asig := <-chSig
+func LoadSigHandle(cleanAction func(), testMethods []func()) {
+	ctx, stop := NotifyExitContext()
+	defer stop()
+	LogDebugStartup(testMethods...)
+	<-ctx.Done()
 	if cleanAction != nil {
 		cleanAction()
 	}
-	xjb_log.LogInfof("接收到 [%s] 信号，程序即将退出! ", asig)
-	willExitHandle()
+	xjb_log.LogInfof("接收到退出信号，程序即将退出!")
 }
 
-// willExitHandle 异常退出处理
-func willExitHandle() {
-	xjb_log.LogInfof("[程序关闭]---[处理缓存数据] ")
-
-	// 退出
-	ExitApp()
-}
-
-func testMethod(testMethods []func()) {
+// LogDebugStartup 在 Debug 模式输出启动诊断。
+func LogDebugStartup(testMethods ...func()) {
+	if config.CurrentApp != nil && config.CurrentApp.CurrentRunMode != xjbBox.RunModeDebug {
+		return
+	}
 	line_No := xjb_coding.GetProjectCodeLines()
 	xjb_log.LogDebugf("项目有效代码总行数: %v", line_No)
 	xjb_log.LogDebugf("当前公网IP: %v", xjb_net.XJBGetPublicIPV4())
