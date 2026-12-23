@@ -257,21 +257,46 @@ func TestCancelledDoesNotStartConsumer(t *testing.T) {
 	}))
 	defer srv.Close()
 	p := Preparer{Root: root}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
 	done := make(chan error, 1)
 	var called atomic.Bool
 	go func() {
 		done <- p.WithReady(ctx, []File{spec("a", srv.URL, bytes.Repeat([]byte("a"), 1000))}, opts(), func(context.Context) error { called.Store(true); return nil })
 	}()
-	<-started
-	cancel()
-	if e := <-done; e == nil {
-		t.Fatal("cancel succeeded")
+	select {
+	case <-started:
+		cancel()
+	case err := <-done:
+		t.Fatalf("resource preparation ended before GET: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation, got %v", err)
 	}
 	if called.Load() {
 		t.Fatal("CLI started while resource cancelled")
 	}
 }
+
+func TestResourceLockCancellation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "resource.lock")
+	unlock, err := lock(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if release, err := lock(ctx, path); err == nil {
+		release()
+		t.Fatal("second writer acquired a held lock")
+	} else if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected interrupted lock wait, got %v", err)
+	}
+}
+
 func TestProcessLock(t *testing.T) {
 	if os.Getenv("RESOURCE_LOCK_CHILD") == "1" {
 		p := Preparer{Root: os.Getenv("RESOURCE_TEST_ROOT")}

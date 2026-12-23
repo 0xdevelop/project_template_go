@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -451,17 +452,26 @@ feed:
 	if err = os.Remove(outPath); err != nil {
 		return err
 	}
-	dir, err := os.Open(filepath.Dir(path))
-	if err == nil {
-		err = dir.Sync()
-		dir.Close()
-	}
-	if err != nil {
+	if err = resourceSyncDir(path); err != nil {
 		return err
 	}
 	report(0, "ready")
 	return clearParts(state)
 }
+
+// 发布前文件内容已经 Sync。Windows 的 FlushFileBuffers 不适用于只读目录句柄。
+func resourceSyncDir(path string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
+}
+
 func partPath(dir string, i int) string { return filepath.Join(dir, fmt.Sprintf("part-%06d", i)) }
 func clearParts(dir string) error {
 	entries, err := os.ReadDir(dir)

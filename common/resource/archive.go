@@ -139,13 +139,7 @@ func (p Preparer) prepareTar(ctx context.Context, dest string, f File, o Options
 	if err = os.Link(complete, dest); err != nil {
 		return err
 	}
-	directory, err := os.Open(filepath.Dir(dest))
-	if err != nil {
-		return err
-	}
-	err = directory.Sync()
-	directory.Close()
-	if err != nil {
+	if err = resourceSyncDir(dest); err != nil {
 		return err
 	}
 	report("ready")
