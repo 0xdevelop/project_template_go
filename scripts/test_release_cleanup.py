@@ -12,7 +12,7 @@ repo = Path(__file__).resolve().parents[1]
 
 def release(number, **overrides):
     tag = f"v0.0.{number}"
-    assets = [{"name": f"app_linux_{mode}_{tag}.zip", "state": "uploaded", "size": 8}
+    assets = [{"name": f"project_template_go_linux_{mode}_{tag}.zip", "state": "uploaded", "size": 8}
               for mode in ("release", "test")]
     return dict({"id": number, "tag_name": tag, "assets": assets}, **overrides)
 
@@ -29,11 +29,11 @@ set -eu
 case "$*" in
     'api --paginate repos/owner/repo/releases?per_page=100') target=releases ;;
     'api --paginate repos/owner/repo/tags?per_page=100') target=tags ;;
-    'api --method DELETE repos/owner/repo/'*) target=${4#repos/owner/repo/}; echo "$target" >> calls ;;
+    'api --method DELETE repos/owner/repo/'*) target=${4#repos/owner/repo/}; echo "$target" >> "$RUNNER_TEMP/calls" ;;
     *) exit 99 ;;
 esac
 if [[ "$target" == "$FAIL" ]]; then exit 22; fi
-if [[ "$2" == --paginate ]]; then cat "$target.json"; fi
+if [[ "$2" == --paginate ]]; then cat "$RUNNER_TEMP/$target.json"; fi
 """)
     gh.chmod(0o755)
     current, previous, old = release(12), release(9), release(2)
@@ -47,6 +47,8 @@ if [[ "$2" == --paginate ]]; then cat "$target.json"; fi
         ("skip drafts", history + [release(11, draft=True)], refs, "", 0, deletes),
         ("skip prereleases", history + [release(11, prerelease=True)], refs, "", 0, deletes),
         ("skip incomplete", history + [release(11, assets=current["assets"][:1])], refs, "", 0, deletes),
+        ("skip wrong filenames", history + [release(11, assets=old["assets"])], refs, "", 0, deletes),
+        ("skip extra asset", history + [release(11, assets=release(11)["assets"] + old["assets"][:1])], refs, "", 0, deletes),
         ("skip non-version", history + [release(1, tag_name="nightly")], refs, "", 0, deletes),
         ("release not visible", [previous, old], refs, "", 5, []),
         ("newer release visible", history + [release(13)], refs, "", 5, []),

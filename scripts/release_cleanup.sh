@@ -8,14 +8,20 @@ trap 'rm -rf "$work"' EXIT
 gh api --paginate "$repo/releases?per_page=100" > "$work/releases.json"
 gh api --paginate "$repo/tags?per_page=100" > "$work/tags.json"
 
-# 旧版本只有 release/test 两个 ZIP。新版本在核验所有平台后才公开。
+# 旧版只有两个 Linux ZIP。新版本按打包脚本的完整清单核对，缺件的版本不参与清理。
+cd "$(dirname "$0")/.."
+source ./scripts/package_release.sh
+names=$(package_release_files 'v{version}' | jq -Rsc 'split("\n")[:-1]')
 jq -nr --slurpfile releases "$work/releases.json" --slurpfile tags "$work/tags.json" \
+  --arg product "$product_name" --argjson names "$names" \
   --arg current "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" '
   def version: select(test("^v[0-9]+[.][0-9]+[.][0-9]+$")) | ltrimstr("v") | split(".") | map(tonumber);
   def complete:
+    ([.assets[].name] | sort) as $files |
+    .tag_name as $v |
     all(.assets[]; .state == "uploaded" and .size > 0) and
-    any(.assets[]; .name | contains("_release_")) and
-    any(.assets[]; .name | contains("_test_"));
+    ($files == ([$names[] | sub("\\{version\\}"; $v[1:])] | sort) or
+     $files == ["\($product)_linux_release_\($v).zip", "\($product)_linux_test_\($v).zip"]);
   INDEX($tags[][]; .name) as $refs |
   ([$releases[][] | select((.draft or .prerelease) | not) | select(.tag_name | version) | select(complete)]
     | sort_by(.tag_name | version) | reverse) as $published |

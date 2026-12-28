@@ -1,10 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")"
+release_retry() {
+    local delay
+    for delay in 0 3 10 20; do
+        if (( delay )); then sleep "$delay"; fi
+        if "$@"; then return 0; fi
+    done
+    return 1
+}
 
+release_version() {
+    awk -F '"' '/^[[:space:]]*ProjectVersion[[:space:]]*=/ {print $2; n++} END {if(n!=1) exit 1}'
+}
+
+release_newer() {
+    [[ $1 != "$2" && $(printf '%s\n' "$1" "$2" | sort -V | tail -1) == "$2" ]]
+}
+
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
+cd "$(dirname "$0")"
 if (( $# > 1 )); then echo 'Usage: ./git_tag.sh [auto]' >&2; exit 2; fi
 config=config/config.go
-current=$(awk -F '"' '/^[[:space:]]*ProjectVersion[[:space:]]*=/ {print $2}' "$config")
+current=$(release_version < "$config")
 if [[ ! $current =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "无法读取 $config 中的版本号" >&2
     exit 1
@@ -45,9 +62,25 @@ if git show-ref --verify --quiet "refs/tags/$next"; then
     echo "版本号已使用: $next" >&2
     exit 1
 fi
-remotes=$(git remote)
-if [[ -z $remotes ]]; then echo '缺少发布远端' >&2; exit 1; fi
-
+release_retry git fetch --no-tags origin refs/heads/main
+[[ $(git rev-parse HEAD) == "$(git rev-parse FETCH_HEAD)" ]] ||
+    { echo "请先同步 origin/main，再单独推送升版提交" >&2; exit 1; }
+refs=$(git ls-remote --refs origin refs/tags/latest 'refs/tags/v*')
+previous=$(awk '$2=="refs/tags/latest" {print $1}' <<< "$refs")
+versions=$(awk '$2~/^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ {print substr($2,11)}' <<< "$refs" | sort -Vr)
+highest=$(head -1 <<< "$versions")
+if [[ -n $highest || -n $previous ]]; then
+    baseline=$(awk -v p="$previous" '$1==p && $2~/^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ {print substr($2,11)}' <<< "$refs")
+    [[ $baseline =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && git merge-base --is-ancestor "$previous" HEAD ||
+        { echo "请核对远端 latest、版本标签及 main 历史" >&2; exit 1; }
+    release_newer "$highest" "$next" ||
+        { echo "远端版本 $highest 已达到或超过 $next" >&2; exit 1; }
+    # 旧链可能只留下版本标签。是否存在尚未补 latest 的 Release 由 Actions 查证。
+    if [[ $highest != "$baseline" ]]; then
+        echo "版本标签 $highest 超前于 ${baseline}，Actions 将核对公开 Release。"
+    fi
+fi
+[[ ! -e changelog/$next.md ]]
 echo "$current → $next"
 edit="s/^([[:space:]]*ProjectVersion[[:space:]]*=[[:space:]]*\")[^\"]+\"/\\1$next\"/"
 if [[ $(uname -s) == Darwin ]]; then
@@ -57,8 +90,7 @@ else
 fi
 bash ./gen_api_docs.sh
 
-# 沿用发布提交标记生成 changelog，历史记录保留。
-previous=$(git log --fixed-strings --grep='Release:--:' --format='%H' -n 1 HEAD)
+# 变更从最近成功交付的 latest 起算，包含中途失败版本的修复。
 if [[ -z $previous ]]; then previous=$(git rev-list --max-parents=0 HEAD | tail -n 1); fi
 range="$previous..HEAD"
 count=$(git rev-list --count "$range")
@@ -94,19 +126,13 @@ mkdir -p changelog
     fi
 } > "changelog/$next.md"
 
+bash ./build.sh
+git diff --cached --quiet
 git add -- "$config" docs/api_methods.md "changelog/$next.md"
 git diff --cached --check
-bash ./build.sh
 git diff --exit-code --stat
-git commit -m "$message"
-git tag --no-sign "$next"
-
-# 一次推送分支和轻量版本标签。latest 只在 Actions 发布成功后更新。
-failed=0
-for remote in $remotes; do
-    if ! git push --atomic "$remote" refs/heads/main "refs/tags/$next"; then
-        echo "请核对远端后重试 git push --atomic $remote refs/heads/main refs/tags/$next" >&2
-        failed=1
-    fi
-done
-exit "$failed"
+git commit -m "$message" -- "$config" docs/api_methods.md "changelog/$next.md"
+sha=$(git rev-parse HEAD)
+git push --no-follow-tags origin "$sha:refs/heads/main" ||
+    { echo "请核对远端后重推同一提交 ${sha}，不要重复升版" >&2; exit 1; }
+echo "$next 已推送到 main，请核对 Actions 的 Release_Build。"

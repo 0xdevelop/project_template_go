@@ -113,7 +113,7 @@ project_template_go
 - Policy 单大循环、临时 Worker 释放、同类维护任务防重入与重启续跑契约见 [`docs/ability_policy.md`](docs/ability_policy.md)。
 - `docs/api_methods.md` 由 `./gen_api_docs.sh` 从方法注册表生成；对外文档仅 `GET /docs_api` 单页（服务端注入）。
 - proto 只由 `./gen_proto.sh` 生成。`./pre_build.sh` 只做本机预检，`./build.sh` 复用预检并打包。桌面版及多模式构建见[构建说明](docs/desktop.md)。
-- 在干净的 `main` 上运行无参 `./git_tag.sh` 发版。Actions 按 `Test` → `release` → `Build` → `RemoveOldRelease` 执行。全部平台产物回读通过后才发布并更新 `latest`。失败保留版本号，修复后发下一版。
+- 获得发版授权后，在与远端同步的干净 `main` 上运行一次 `./git_tag.sh`。只推 `main`，Actions 在全部产物核验通过后发布。详见[发版与恢复](docs/product_acceptance.md#2-发版底稿)。
 - 产品验收闭环见 [`docs/product_acceptance.md`](docs/product_acceptance.md)：必须用 GitHub Release assets 和官方安装脚本完成部署、业务结果与卸载，并在 `docs/` 留下实测记录。
 
 ### 默认端口

@@ -9,19 +9,19 @@
 | 无桌面服务 | `bash ./build.sh` | 服务二进制、示例配置、安装脚本和服务单元的 ZIP。Ubuntu 正式版另有 DEB |
 | macOS 桌面 | `bash ./build.sh release gui` | 同时包含 amd64 和 arm64 的 `.app` 及 DMG |
 | Windows 桌面 | `bash ./build.sh release gui` | amd64 窗口程序 `.exe` 及 ZIP |
-| Linux 桌面 | `bash ./build.sh release gui` | amd64 窗口程序及 ZIP |
+| Linux 桌面 | `bash ./build.sh release gui` | amd64 或 arm64 窗口程序及 ZIP，按本地架构构建 |
 
-默认构建 `release`。可连续指定 `release`、`test` 或 `debug`，例如 `./build.sh release test gui` 只预检一次。末尾的 `gui` 启用 `-tags gui`。桌面文件放在 `build/gui/<模式>/<平台>/`，安装镜像和压缩包放在 `build/upload_tmp_dir/`。
+默认构建无桌面服务的 `release`。`./build.sh gui` 等同于 `./build.sh release gui`。可连续指定 `release`、`test` 或 `debug`，例如 `./build.sh release test gui` 只预检一次。末尾的 `gui` 启用 `-tags gui`。桌面文件放在 `build/gui/<模式>/<平台>/`，安装镜像和压缩包放在 `build/upload_tmp_dir/`。
 
-只验证本机可运行 `./pre_build.sh` 或 `./pre_build.sh gui`。交叉打包先运行宿主机的服务预检，目标平台的测试在原生 runner 上执行。Actions 的 `Test` 和 `Build` 使用 [同一份矩阵](../.github/workflows/build.yml)。所有平台通过 `Test` 后，`release` 创建草稿。各 `Build` 作业重新生成嵌入资源，分别打包、上传并下载核对自己的产物。
+只验证本机可运行 `./pre_build.sh` 或 `./pre_build.sh gui`。交叉打包先运行宿主机的服务预检，目标平台的测试在原生 runner 上执行。[Actions](../.github/workflows/release.yml) 仅使用一份原生矩阵。每个平台在同一运行器先执行一次 `./pre_build.sh`，随后分步运行 `./build.sh --package-only release` 和 `./build.sh --package-only test`，桌面行三次都追加 `gui`。`--package-only` 依赖本次预检生成的嵌入资源，每次打包都检查可执行文件、包内容和对应清单。
 
-- Ubuntu 在 `ubuntu-24.04` 上原生构建 amd64，在 `ubuntu-24.04-arm` 上原生构建 arm64。两者都运行 `./build.sh release test`，共生成四个无桌面服务 ZIP。文件名为 `<项目名>_linux_<架构>_<模式>_<版本>.zip`，升级时按[在线升级配置](online_update.md)选择对应架构。Linux 桌面构建保留为本地选项。
-- macOS 安装 `create-dmg` 后构建双架构 DMG。
-- Windows 先安装 Mesa，再安装 MSYS2、MinGW 和 ImageMagick，构建带图标和版本信息的 GUI ZIP。
+- Ubuntu 在 `ubuntu-24.04` 上原生构建 amd64，在 `ubuntu-24.04-arm` 上原生构建 arm64。两者共生成四个无桌面服务 ZIP 和两个正式版 DEB。文件名为 `<项目名>_linux_<架构>_<模式>_<版本>.zip`，升级时按[在线升级配置](online_update.md)选择对应架构。Linux 桌面构建保留为本地选项。
+- `macos-15` 安装 `create-dmg` 后生成两个双架构 DMG 和一份 Cask。
+- `windows-2025` 先安装 Mesa，再安装 MSYS2、MinGW 和 ImageMagick，构建两个带图标和版本信息的 GUI ZIP 和一份 WinGet 清单。
 
 正式版还会生成 [APT、Homebrew 和 WinGet 安装文件](installation.md)。Ubuntu 使用 `dpkg-dev` 提供的工具分析运行库依赖并打包。缺少这些工具时本地仍能打 ZIP，发布工作流会报错。macOS 和 Windows 在产物完成后计算 SHA-256，生成 Cask 和 WinGet 清单。
 
-无桌面构建无需 FLTK 或显示服务器。模板的 xjbBox 和 SQLite 驱动用到 CGO，构建时需要 C 工具链。原生窗口另需 C++ 工具链和对应平台的 fltk2go 库。
+无桌面构建无需安装 FLTK、Mesa、图形工具或显示服务器，验包会检查二进制未链接 fltk2go。模板的 xjbBox 和 SQLite 驱动用到 CGO，构建时需要 C 工具链。原生窗口另需 C++ 工具链和对应平台的 fltk2go 库。
 
 - macOS 需安装 Xcode 命令行工具和 `create-dmg`。脚本用 `lipo` 合并双架构程序，生成 `Contents/Info.plist`，完成应用签名，再生成带“应用程序”快捷方式的镜像。包标识取自 `ProjectBundleID`，其中的下划线转成连字符。版本取自 `ProjectVersion`，去掉开头的 `v`。
 - macOS 和 Windows 共用 `resources/imgs/Icon.png`，实例项目可替换。macOS 用它生成应用和卷图标。若存在 `resources/imgs/dmg_bg.png`，脚本会把背景图传给 `create-dmg`。`--skip-jenkins` 跳过 Finder 脚本，镜像可包含该图片，Finder 的背景和图标排版不会自动设置。

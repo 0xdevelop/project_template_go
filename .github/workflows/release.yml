@@ -2,80 +2,160 @@ name: Release_Build
 
 on:
   push:
-    tags: ['v*']
+    branches: ['main']
+    paths: ['changelog/v*.md']
   workflow_dispatch:
+    inputs:
+      operation:
+        description: 仅 full 能发布新版本
+        type: choice
+        options: [full, prebuild, release, test, verify, latest, cleanup]
+        default: full
 
 permissions:
   contents: read
-
 concurrency:
   group: release
   cancel-in-progress: false
+env:
+  OPERATION: ${{ inputs.operation || 'full' }}
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  Test:
-    uses: ./.github/workflows/build.yml
-
-  release:
-    needs: Test
+  Prepare:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (startsWith(github.event.head_commit.message, 'Release:--: v') || inputs.operation)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     outputs:
-      release_id: ${{ steps.draft.outputs.release_id }}
+      sha: ${{ steps.target.outputs.sha }}
+      draft: ${{ steps.target.outputs.draft }}
+      build: ${{ steps.target.outputs.build }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          persist-credentials: false
-      - name: Verify the version and create a new draft
-        id: draft
+      - id: target
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test "$GITHUB_REF" = "refs/tags/$GITHUB_REF_NAME"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git merge-base --is-ancestor HEAD origin/main
-          for ref in HEAD origin/main; do
-            version=$(git show "$ref:config/config.go" | awk -F '"' '/^[[:space:]]*ProjectVersion[[:space:]]*=/ {print $2}')
-            test "$GITHUB_REF_NAME" = "$version"
-          done
-          test -s "changelog/$GITHUB_REF_NAME.md"
-          repo="repos/$GITHUB_REPOSITORY"
-          tags=$(gh api --paginate "$repo/releases?per_page=100" --jq '.[].tag_name')
-          if grep -Fxq "$GITHUB_REF_NAME" <<< "$tags"; then
-            echo "Release already exists for $GITHUB_REF_NAME" >&2
-            exit 1
-          fi
-          id=$(gh api --method POST "$repo/releases" -f tag_name="$GITHUB_REF_NAME" \
-            -f target_commitish="$GITHUB_SHA" -f name="$GITHUB_REF_NAME" \
-            -F body=@"changelog/$GITHUB_REF_NAME.md" -F draft=true --jq .id)
-          [[ "$id" =~ ^[0-9]+$ ]]
-          echo "release_id=$id" >> "$GITHUB_OUTPUT"
+        run: bash .github/release.sh prepare
 
   Build:
-    needs: release
-    if: needs.release.outputs.release_id != ''
+    needs: Prepare
+    if: "!cancelled() && needs.Prepare.result == 'success' && needs.Prepare.outputs.build == 'true'"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: linux,   arch: amd64, runner: ubuntu-24.04,     target: '',  shell: bash}
+          - {os: linux,   arch: arm64, runner: ubuntu-24.04-arm, target: '',  shell: bash}
+          - {os: darwin,  arch: arm64, runner: macos-15,         target: gui, shell: bash}
+          - {os: windows, arch: amd64, runner: windows-2025,     target: gui, shell: 'msys2 {0}'}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
     permissions:
       contents: write
-    uses: ./.github/workflows/build.yml
-    with:
-      release_id: ${{ needs.release.outputs.release_id }}
-
-  RemoveOldRelease:
-    needs: Build
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    # 清理失败单独报告，已交付的版本仍然有效。
-    continue-on-error: true
+    env:
+      CGO_ENABLED: '1'
+      TARGET_OS: ${{ matrix.os }}
+      TARGET_ARCH: ${{ matrix.arch }}
+      BUILD_TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.Prepare.outputs.sha }}
           persist-credentials: false
-      - name: Keep the two newest published versions
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+
+      - name: Prepare Mesa directory
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\mesa" | Out-Null
+          "$env:GITHUB_WORKSPACE\mesa" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - uses: f3d-app/install-mesa-windows-action@v4
+        if: runner.os == 'Windows'
+        with:
+          path: ${{ github.workspace }}/mesa
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          install: git mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-x86_64-imagemagick
+
+      - name: Install create-dmg
+        if: runner.os == 'macOS' && env.OPERATION != 'prebuild'
+        run: brew install create-dmg
+      - name: PreBuild
+        run: |
+          set -euo pipefail
+          test "$(go env GOOS)" = "$TARGET_OS"
+          test "$(go env GOARCH)" = "$TARGET_ARCH"
+          if [[ "$TARGET_OS" == windows ]]; then test -f ./mesa/opengl32.dll; fi
+          bash ./pre_build.sh ${{ matrix.target }}
+      - name: Build and verify release
+        if: env.OPERATION == 'full' || env.OPERATION == 'verify' || env.OPERATION == 'release'
+        run: bash ./build.sh --package-only release ${{ matrix.target }}
+      - name: Build and verify test
+        if: env.OPERATION == 'full' || env.OPERATION == 'verify' || env.OPERATION == 'test'
+        run: bash ./build.sh --package-only test ${{ matrix.target }}
+      - name: Upload and verify draft assets
+        shell: bash
+        if: env.OPERATION == 'full'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash ./scripts/release_cleanup.sh
+          DRAFT_ID: ${{ needs.Prepare.outputs.draft }}
+          TARGET_SHA: ${{ needs.Prepare.outputs.sha }}
+        run: bash .github/release.sh upload
+
+  Publish:
+    needs: [Prepare, Build]
+    if: >-
+      !cancelled() && needs.Prepare.result == 'success' &&
+      (needs.Build.result == 'success' || needs.Prepare.outputs.build != 'true') &&
+      (inputs.operation == 'latest' || inputs.operation == 'full' || github.event_name == 'push')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.Prepare.outputs.sha }}
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ needs.Prepare.outputs.draft }}
+          TARGET_SHA: ${{ needs.Prepare.outputs.sha }}
+        run: bash .github/release.sh publish
+
+  RemoveOldRelease:
+    needs: [Prepare, Publish]
+    if: >-
+      !cancelled() && needs.Prepare.result == 'success' &&
+      (inputs.operation == 'cleanup' ||
+       (needs.Publish.result == 'success' && inputs.operation != 'latest'))
+    continue-on-error: ${{ inputs.operation != 'cleanup' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.Prepare.outputs.sha }}
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ needs.Prepare.outputs.sha }}
+        run: bash .github/release.sh cleanup

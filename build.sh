@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -eo pipefail
 cd "$(dirname "$0")"
 
 # 桌面发布签名。身份或证书指纹留空时跳过，不在脚本中存放私钥或密码。
@@ -7,18 +7,6 @@ SIGN_MACOS_IDENTITY=""          # 钥匙串中的 Developer ID Application 身�
 SIGN_WINDOWS_CERT_SHA1=""       # Windows 证书存储中的代码签名证书指纹
 SIGN_WINDOWS_TIMESTAMP_URL=""   # 启用 Windows 签名时填写 RFC 3161 时间戳地址
 
-product_name=$(sed -nE 's/^[[:space:]]*ProjectName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' ./config/config.go | head -n1)
-Product_version_key="ProjectVersion"
-VersionFile=./config/config.go
-CURRENT_VERSION=$(sed -nE "s/^[[:space:]]*${Product_version_key}[[:space:]]*=[[:space:]]*\"([^\"]+)\".*/\\1/p" "$VersionFile" | head -n1)
-
-if [[ ! "$product_name" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ || ! "$CURRENT_VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
-    echo "failed to read ProjectName or ProjectVersion from ${VersionFile}" >&2
-    exit 1
-fi
-
-build_path=./build
-UPLOAD_TMP_DIR=upload_tmp_dir
 source ./scripts/package_release.sh
 
 extend_app_names=()
@@ -49,6 +37,10 @@ function warn_unsigned() {
 function toBuild() {
     local target_os package_os="$OS_TYPE"
     target_os=$(go env GOOS)
+    local arch
+    arch=$(go env GOARCH)
+    if [[ $target_os == windows && $BUILD_TARGET == gui && -z ${GOARCH:-} ]]; then arch=amd64; fi
+    package_assets "$target_os" "$arch" "$RUN_MODE" "$BUILD_TARGET"
     go_version=$(go version | awk '{print $3}')
     # 新项目第一次提交前也要能在本机验收。
     if commit_hash=$(git rev-parse --verify --quiet HEAD); then
@@ -79,15 +71,16 @@ function toBuild() {
 
     ld_flag_master="-X main.mGitCommitHash=${commit_hash} -X main.mGitCommitTime=${formatted_time} -X main.mGoVersion=${go_version} -X main.mPackageOS=${package_os} -X main.mPackageTime=${build_time} -X main.mRunMode=${RUN_MODE} -s -w"
 
-    echo "build ${product_name}"
+    echo "build $product_name ${BUILD_TARGET:-service} $target_os/$arch $RUN_MODE"
     if [[ "$BUILD_TARGET" == "gui" ]]; then
-        build_gui "$target_os"
+        build_gui "$target_os" "$arch"
+        package_verify "$target_os" "$arch"
         return
     fi
 
     rm -rf "${build_path}/${RUN_MODE}"
     mkdir -p "${build_path}/${RUN_MODE}"
-    go build -o "${build_path}/${RUN_MODE}/${product_name}/${product_name}" -trimpath -ldflags "${ld_flag_master}" main.go
+    go build -o "${build_path}/${RUN_MODE}/${product_name}/${product_name}" -trimpath -ldflags "${ld_flag_master}" .
     chmod a+x "${build_path}/${RUN_MODE}/${product_name}/${product_name}"
     [[ -f "./example_files/${product_name}.service" ]] && cp "./example_files/${product_name}.service" "${build_path}/${RUN_MODE}/${product_name}/"
     [[ -f "./example_files/install_${product_name}.sh" ]] && cp "./example_files/install_${product_name}.sh" "${build_path}/${RUN_MODE}/${product_name}/install_${product_name}.sh"
@@ -105,11 +98,12 @@ function toBuild() {
     done
 
     package_files "$target_os"
+    package_verify "$target_os" "$arch"
     warn_unsigned "$package_os 服务包" "部署前请核对来源和发布方提供的校验值，切勿以管理员权限运行来源不明的安装脚本。"
 }
 
 function build_gui() (
-    local platform="$1" name work
+    local platform="$1" arch="$2" name work
     local output="${build_path}/gui/${RUN_MODE}/${platform}"
     mkdir -p tmp "${output}" "${build_path}/${UPLOAD_TMP_DIR}"
     work=$(mktemp -d ./tmp/gui-build.XXXXXXXX)
@@ -122,6 +116,7 @@ function build_gui() (
 
     name="${product_name}"
     if [[ "$platform" == "windows" ]]; then
+        [[ $arch == amd64 ]] || { echo "Windows GUI requires amd64" >&2; return 1; }
         name+=".exe"
         build_windows_exe "$work" "$name"
         if [[ -n "$SIGN_WINDOWS_CERT_SHA1" ]]; then
@@ -130,15 +125,15 @@ function build_gui() (
             warn_unsigned "Windows $name" "系统可能显示未知发布者或 SmartScreen 警告。请核对来源和文件完整性，无法确认时请勿运行。"
         fi
     else
-        if [[ "$(go env GOARCH)" != "amd64" ]]; then
-            echo "fltk2go requires linux/amd64" >&2
+        if [[ $arch != amd64 && $arch != arm64 ]]; then
+            echo "fltk2go requires linux/amd64 or linux/arm64" >&2
             return 1
         fi
         CGO_ENABLED=1 go build -tags gui -trimpath -ldflags "${ld_flag_master}" -o "$work/$name" .
         warn_unsigned "Linux $name" "运行前请核对来源和发布方提供的校验值，无法确认时请勿运行。"
     fi
 
-    local archive="${product_name}_gui_${platform}_amd64_${RUN_MODE}_${CURRENT_VERSION}.zip"
+    local archive="${assets[0]}"
     if [[ "$OS_TYPE" == "Windows" ]]; then
         (cd "$work" && 7z a "$archive" "$name")
     else
@@ -204,7 +199,7 @@ function package_macos_app() {
     local work="$1" output="$2" bundle_id arch size
     local app="${product_name}.app" version="${CURRENT_VERSION#v}"
     local contents="$work/universal/$app/Contents"
-    local dmg="${product_name}_${RUN_MODE}_${CURRENT_VERSION}_darwin_universal.dmg"
+    local dmg="${assets[0]}"
     bundle_id=$(sed -nE 's/^[[:space:]]*ProjectBundleID[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$VersionFile" | head -n1)
     if [[ -z "$bundle_id" ]]; then
         echo "failed to read ProjectBundleID from ${VersionFile}" >&2
@@ -269,47 +264,50 @@ function package_files(){
             if command -v dpkg-deb >/dev/null && { [[ "$OS_TYPE" != Linux ]] || command -v dpkg-shlibdeps >/dev/null; }; then
                 package_linux_deb "$arch"
             else
+                if [[ -n ${TARGET_OS:-} ]]; then echo "缺少 Debian 打包工具" >&2; return 1; fi
+                assets=("${assets[0]}")
                 echo "缺少 Debian 打包工具，Linux 服务仅生成 ZIP。Ubuntu 请安装 dpkg-dev。" >&2
             fi
         fi
     fi
-    cd "${build_path}/${RUN_MODE}"
-    if [[ "$OS_TYPE" == "Windows" ]]; then
-        7z a "./${product_name}_${platform}_${RUN_MODE}_${CURRENT_VERSION}.zip" "./${product_name}" >/dev/null 2>&1
-    else
-        zip -r "./${product_name}_${platform}_${RUN_MODE}_${CURRENT_VERSION}.zip" "./${product_name}"
-        for extend_app in "${extend_app_names[@]}"; do
-            zip -r "./${product_name}_${extend_app}_${platform}_${RUN_MODE}_${CURRENT_VERSION}.zip" "./${product_name}_${extend_app}"
-        done
-    fi
-    mkdir -p "../${UPLOAD_TMP_DIR}"
-    mv ./*.zip "../${UPLOAD_TMP_DIR}/"
+    (
+        cd "${build_path}/${RUN_MODE}"
+        if [[ "$OS_TYPE" == "Windows" ]]; then
+            7z a "./${assets[0]}" "./${product_name}" >/dev/null 2>&1
+        else
+            zip -r "./${assets[0]}" "./${product_name}"
+            for extend_app in "${extend_app_names[@]}"; do
+                zip -r "./${product_name}_${extend_app}_${platform}_${RUN_MODE}_${CURRENT_VERSION}.zip" "./${product_name}_${extend_app}"
+            done
+        fi
+        mkdir -p "../${UPLOAD_TMP_DIR}"
+        mv ./*.zip "../${UPLOAD_TMP_DIR}/"
+    )
 }
 
 
-# 多个模式共用一次验收，gui 仍是末尾的可选参数。
+# 原生 Actions 在同一 runner 上先运行一次 pre_build.sh，再分别打包。
+package_only=false
+if [[ ${1:-} == --package-only ]]; then package_only=true; shift; fi
 BUILD_TARGET=""
-if [[ $# -gt 1 && ${!#} == gui ]]; then
+if (( $# )) && [[ ${!#} == gui ]]; then
     BUILD_TARGET=gui
     set -- "${@:1:$#-1}"
 fi
-if [[ $# == 0 ]]; then set -- release; fi
+if (( $# == 0 )); then set -- release; fi
 for mode in "$@"; do
     case "$mode" in
         release|test|debug) ;;
-        *) echo 'Usage: ./build.sh [release|test|debug] ... [gui]' >&2; exit 2 ;;
+        *) echo 'Usage: ./build.sh [--package-only] [release|test|debug] ... [gui]' >&2; exit 2 ;;
     esac
 done
 
-# Actions 的 Build 依赖同一提交的 Test，新机器只需重建嵌入资源。
-if [[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_JOB:-} == Build ]]; then
-    bash ./gen_test_ui.sh
-    bash ./gen_frontend.sh
-elif [[ $(go env GOOS) != "$(go env GOHOSTOS)" || $(go env GOARCH) != "$(go env GOHOSTARCH)" ]]; then
-    # 交叉打包时在宿主机跑测试，目标平台由对应的 Actions runner 验收。
-    (unset GOOS GOARCH CC CXX CGO_ENABLED; bash ./pre_build.sh)
-else
-    bash ./pre_build.sh "$BUILD_TARGET"
+if [[ $package_only == false ]]; then
+    if [[ $(go env GOOS) != "$(go env GOHOSTOS)" || $(go env GOARCH) != "$(go env GOHOSTARCH)" ]]; then
+        (unset GOOS GOARCH CC CXX CGO_ENABLED; bash ./pre_build.sh)
+    else
+        bash ./pre_build.sh "$BUILD_TARGET"
+    fi
 fi
 
 for RUN_MODE in "$@"; do
