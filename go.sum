@@ -1,9 +1,9 @@
 filippo.io/edwards25519 v1.2.0 h1:crnVqOiS4jqYleHd9vaKZ+HKtHfllngJIiOpNpoJsjo=
 filippo.io/edwards25519 v1.2.0/go.mod h1:xzAOLCNug/yB62zG1bQ8uziwrIqIuxhctzJT18Q77mc=
-github.com/0xdevelop/fltk2go v0.0.60 h1:LwGhrF9vZ6kb1rBTVFAmDdU/iegWHOzmrEIa1XAbDoA=
-github.com/0xdevelop/fltk2go v0.0.60/go.mod h1:C7R6EpuYWYrfGC75ULkWOOsLYYIN8Q0BKTxfLOeXyvE=
-github.com/0xdevelop/xjbBox v0.1.129 h1:g05Lu504T8xvc8WoxGd7OAIFCEUD4gvtoQwbp2DhK9w=
-github.com/0xdevelop/xjbBox v0.1.129/go.mod h1:JWsC4XejPYuT/jTp3MVPbop4bjeUXS61TwSrifDE0Sg=
+github.com/0xdevelop/fltk2go v0.0.61 h1:+NWPZuQT9mOEY89oViexUCcl6NnsrIxxwvVo2gxNZmk=
+github.com/0xdevelop/fltk2go v0.0.61/go.mod h1:C7R6EpuYWYrfGC75ULkWOOsLYYIN8Q0BKTxfLOeXyvE=
+github.com/0xdevelop/xjbBox v0.1.130 h1:2o/Qb0HopSJtkhOJ34/s87SjIvdXmUgMefH83moycpU=
+github.com/0xdevelop/xjbBox v0.1.130/go.mod h1:JWsC4XejPYuT/jTp3MVPbop4bjeUXS61TwSrifDE0Sg=
 github.com/alicebob/miniredis/v2 v2.41.0 h1:LnpAh9DPc7EVkpykUnub2L+yPnZF1INHaNvdCMJSmqI=
 github.com/alicebob/miniredis/v2 v2.41.0/go.mod h1:TcL7YfarKPGDAthEtl5NBeHZfeUQj6OXMm/+iu5cLMM=
 github.com/axgle/mahonia v0.0.0-20180208002826-3358181d7394 h1:OYA+5W64v3OgClL+IrOD63t4i/RW7RqrAVl9LTZ9UqQ=

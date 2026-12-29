@@ -3,8 +3,8 @@ module github.com/0xdevelop/project_template_go
 go 1.26.10
 
 require (
-	github.com/0xdevelop/fltk2go v0.0.60
-	github.com/0xdevelop/xjbBox v0.1.129
+	github.com/0xdevelop/fltk2go v0.0.61
+	github.com/0xdevelop/xjbBox v0.1.130
 	github.com/coder/websocket v1.8.17
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/goccy/go-json v0.12.0
