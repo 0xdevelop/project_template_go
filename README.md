@@ -114,7 +114,7 @@ project_template_go
 - `docs/api_methods.md` 由 `./gen_api_docs.sh` 从方法注册表生成；对外文档仅 `GET /docs_api` 单页（服务端注入）。
 - proto 只由 `./gen_proto.sh` 生成。`./pre_build.sh` 只做本机预检，`./build.sh` 复用预检并打包。桌面版及多模式构建见[构建说明](docs/desktop.md)。
 - 获得发版授权后，在与远端同步的干净 `main` 上运行一次 `./git_tag.sh`。只推 `main`，Actions 在全部产物核验通过后发布。详见[发版与恢复](docs/product_acceptance.md#2-发版底稿)。
-- 按[产品验收要求](docs/product_acceptance.md)用 GitHub Release assets 和官方安装脚本完成部署、业务验证与卸载。参见 [v0.0.24 实测记录](docs/acceptance_v0.0.24.md)。
+- 按[产品验收要求](docs/product_acceptance.md)用 GitHub Release assets 和官方安装脚本完成部署、业务验证与卸载。参见 [v0.0.26 实测记录](docs/acceptance_v0.0.26.md) 和 [v0.0.24 实测记录](docs/acceptance_v0.0.24.md)。
 
 ### 默认端口
 
