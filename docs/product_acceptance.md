@@ -21,7 +21,7 @@
 
 ## 2. 发版底稿
 
-[release.yml](../.github/workflows/release.yml) 共用一份平台矩阵。实例项目调整交付范围时，同步调整 [package_release_files](../scripts/package_release.sh) 的附件清单和对应平台依赖。模板保留两种 Linux 服务、macOS 和 Windows 桌面交付，详见[构建说明](desktop.md)。
+[release.yml](../.github/workflows/release.yml) 共用一份平台矩阵。实例项目调整交付范围时，同步调整 [package_release_files](../scripts/package_release.sh) 的附件清单和对应平台依赖。模板交付 Linux amd64、arm64 各自的服务和桌面包，以及 macOS 和 Windows 桌面包。完整清单共 16 件，详见[构建说明](desktop.md)。
 
 1. 提交前运行 `./build.sh`。它先调用 `./pre_build.sh` 生成嵌入资源，核对方法文档，运行测试、静态检查和编译，再打包验包。桌面版追加 `gui`。实际业务提交先同步到 `origin/main`。
 2. 获得发版授权后，在干净且已同步的 `main` 上运行一次 `./git_tag.sh`。脚本递增版本，更新接口文档和 changelog，本机构建通过后单独提交发布申请 `Prepare release vX.Y.Z_YYYY-MM-DD_HH:MM:SS_UTC`，只推 `main`。本机无需安装 gh 或创建标签。推送结果不明时先核对远端，必要时重推原提交。

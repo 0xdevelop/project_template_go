@@ -21,6 +21,15 @@ def tag(name, sha="head"):
     return {"name": name, "commit": {"sha": sha}}
 
 
+def packaged_release(number, sha, linux_gui=True):
+    names = subprocess.check_output(
+        ["bash", "-c", 'source scripts/package_release.sh; package_release_files "$1"', "_", f"v0.0.{number}"],
+        cwd=repo, env={"PATH": os.environ["PATH"], "GITHUB_REPOSITORY": "owner/repo"}, text=True)
+    assets = [{"name": name, "state": "uploaded", "size": 8} for name in names.splitlines()
+              if linux_gui or "_gui_linux_" not in name]
+    return release(number, target_commitish=sha, assets=assets)
+
+
 with tempfile.TemporaryDirectory(prefix="cleanup-test-", dir=repo / "tmp") as directory:
     root = Path(directory)
     gh = root / "gh"
@@ -36,11 +45,27 @@ if [[ "$target" == "$FAIL" ]]; then exit 22; fi
 if [[ "$2" == --paginate ]]; then cat "$RUNNER_TEMP/$target.json"; fi
 """)
     gh.chmod(0o755)
+    legacy_sha = "a" * 40
+    git = root / "git"
+    git.write_text(f"""#!/bin/bash
+[[ "$*" == 'rev-parse --verify -q {legacy_sha}:scripts/package_release.sh' ]] || exit 1
+echo 599cfeef2ecb2acb48df716ceb3f9c992967ff1d
+""")
+    git.chmod(0o755)
     current, previous, old = release(12), release(9), release(2)
     refs = [tag("latest"), tag("v0.0.12"), tag("v0.0.9"), tag("v0.0.2")]
     history = [previous, current, old]
     deletes = ["releases/2", "git/refs/tags/v0.0.2"]
+    full = packaged_release(12, "head")
+    legacy = packaged_release(9, legacy_sha, linux_gui=False)
+    mixed = [full, legacy, old]
+    mixed_refs = [*refs[:2], tag("v0.0.9", legacy_sha), refs[-1]]
+    incomplete = packaged_release(11, "b" * 40, linux_gui=False)
     cases = [
+        ("keep prior 12-file release", mixed, mixed_refs, "", 0, deletes),
+        ("prior 12-file tag missing", mixed, refs[:2], "", 5, []),
+        ("prior 12-file tag changed", mixed, refs, "", 5, []),
+        ("missing Linux GUI files", mixed + [incomplete], mixed_refs + [tag("v0.0.11", "b" * 40)], "", 0, deletes),
         ("first", [current], refs, "", 0, []),
         ("two", [current, previous], refs, "", 0, []),
         ("gap and numeric order", history, refs + [tag("v0.0.11")], "", 0, deletes),

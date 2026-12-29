@@ -5,10 +5,11 @@
 | 平台 | 点击下载 | 命令行安装 | 运行方式 |
 | --- | --- | --- | --- |
 | Ubuntu amd64、arm64 | 对应架构的 `.deb`，用系统软件安装器打开 | APT 本地包，或已收录的 APT 源 | systemd 无桌面服务 |
+| Linux 桌面 amd64、arm64 | 将 `*_gui_linux_<架构>_release_*.zip` 解压到可写目录 | 在图形会话中进入解压目录运行 `./project_template_go` | 带窗口的桌面程序，托盘需要 StatusNotifierItem 支持 |
 | macOS Intel、Apple Silicon | 打开 `*_release_*_darwin_universal.dmg`，把应用拖到“应用程序” | Homebrew Cask 安装同一份 DMG | 带系统托盘的桌面程序 |
 | Windows x64 | 将 `*_gui_windows_amd64_release_*.zip` 解压到可写目录，打开 EXE | WinGet 按清单安装同一份 ZIP 内的便携程序 | 带系统托盘的桌面程序 |
 
-CLI 指用包管理器安装。桌面应用首次打开会生成配置，关闭窗口后服务继续运行。彻底退出请用托盘或窗口的“退出程序”。参见[配置位置、托盘和签名](desktop.md)。
+Linux 桌面 ZIP 可直接解压运行，需有 X11、OpenGL 和字体运行库。桌面应用首次打开会生成配置，关闭窗口后服务继续运行。彻底退出请用托盘或窗口的“退出程序”。参见[配置位置、托盘和签名](desktop.md)。
 
 ## Ubuntu
 

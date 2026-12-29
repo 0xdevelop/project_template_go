@@ -173,7 +173,7 @@ export DRAFT_ID=9
 source scripts/package_release.sh
 mkdir -p "$package_dir"
 package_release_files > "$work/files"
-[[ $(sort -u "$work/files" | wc -l) -eq 12 ]] || exit 1
+[[ $(sort -u "$work/files" | wc -l) -eq 16 ]] || exit 1
 while read -r name; do echo "$name" > "$package_dir/$name"; done < "$work/files"
 export TARGET_OS=linux TARGET_ARCH=amd64 BUILD_TARGET=''
 touch "$work/corrupt"
@@ -195,8 +195,17 @@ release_reject bash .github/release.sh publish
 TARGET_ARCH=arm64 bash .github/release.sh upload
 TARGET_OS=darwin TARGET_ARCH=arm64 BUILD_TARGET=gui bash .github/release.sh upload
 TARGET_OS=windows BUILD_TARGET=gui bash .github/release.sh upload
+for arch in amd64 arm64; do
+    # 原有附件齐全、或仅一个架构的桌面包齐全时都不能发布。
+    release_reject bash .github/release.sh publish
+    for mode in release test; do
+        grep -Fxq "demo_gui_linux_${arch}_${mode}_v0.0.24.zip" "$work/files"
+    done
+    TARGET_ARCH="$arch" BUILD_TARGET=gui bash .github/release.sh upload
+done
 cp "$work/draft" "$work/complete"
-for bad in '.assets[0].digest=null' '.assets[1].name="unexpected"' '.target_commitish="stale"'; do
+for bad in '.assets[0].digest=null' '.assets[1].name="unexpected"' '.target_commitish="stale"' \
+    'del(.assets[] | select(.name=="demo_gui_linux_arm64_test_v0.0.24.zip"))'; do
     jq "$bad" "$work/complete" > "$work/draft"
     release_reject bash .github/release.sh publish
 done
@@ -232,7 +241,7 @@ git --git-dir="$work/origin" for-each-ref --format='%(refname:short) %(objectnam
 OPERATION=cleanup bash .github/release.sh cleanup
 GITHUB_OUTPUT="$work/repeat" bash .github/release.sh prepare
 if grep -Eq '^(build|draft)=' "$work/repeat"; then exit 1; fi
-echo 'PASS 旧标签断档、历史保护、别名落后、12 件上传/回读、草稿重试、拒发与恢复'
+echo 'PASS 旧标签断档、历史保护、别名落后、16 件上传/回读、Linux GUI 缺包拒发、草稿重试与恢复'
 
 # 复用之前失败的旧标记申请。三个入口任一未就绪，都不能进入清理脚本。
 cp "$work/expired" "$work/stale"

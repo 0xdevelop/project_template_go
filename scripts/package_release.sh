@@ -43,11 +43,13 @@ package_assets() {
 }
 
 package_release_files() {
-    local mode CURRENT_VERSION=${1:-$CURRENT_VERSION} package_version
+    local mode arch CURRENT_VERSION=${1:-$CURRENT_VERSION} package_version
     package_version=${CURRENT_VERSION#v}
     for mode in release test; do
-        package_assets linux amd64 "$mode"; printf '%s\n' "${assets[@]}"
-        package_assets linux arm64 "$mode"; printf '%s\n' "${assets[@]}"
+        for arch in amd64 arm64; do
+            package_assets linux "$arch" "$mode"; printf '%s\n' "${assets[@]}"
+            package_assets linux "$arch" "$mode" gui; printf '%s\n' "${assets[@]}"
+        done
         package_assets darwin arm64 "$mode" gui; printf '%s\n' "${assets[@]}"
         package_assets windows amd64 "$mode" gui; printf '%s\n' "${assets[@]}"
     done

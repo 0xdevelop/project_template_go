@@ -8,23 +8,37 @@ trap 'rm -rf "$work"' EXIT
 gh api --paginate "$repo/releases?per_page=100" > "$work/releases.json"
 gh api --paginate "$repo/tags?per_page=100" > "$work/tags.json"
 
-# 旧版只有两个 Linux ZIP。新版本按打包脚本的完整清单核对，缺件的版本不参与清理。
+# 新版本按打包脚本的完整清单核对，缺件的版本不参与清理。
 cd "$(dirname "$0")/.."
 source ./git_tag.sh
 source ./scripts/package_release.sh
 names=$(package_release_files 'v{version}' | jq -Rsc 'split("\n")[:-1]')
+# v0.0.24 和 v0.0.25 使用同一份 12 件打包脚本。只读 Git 对象 ID，
+# 不执行历史代码，也不把后来缺四件 Linux 桌面包的版本判为完整。
+legacy_package_blob=599cfeef2ecb2acb48df716ceb3f9c992967ff1d
+legacy=$(jq -r '.[] | select((.assets | length) == 12) | .target_commitish | strings |
+    select(test("^[0-9a-f]{40}$"))' "$work/releases.json" |
+    while read -r commit; do
+        if [[ $(git rev-parse --verify -q "$commit:scripts/package_release.sh") == "$legacy_package_blob" ]]; then
+            echo "$commit"
+        fi
+    done | jq -Rsc 'split("\n")[:-1]')
 jq -nr --slurpfile releases "$work/releases.json" --slurpfile tags "$work/tags.json" \
-  --arg product "$product_name" --argjson names "$names" \
+  --arg product "$product_name" --argjson names "$names" --argjson legacy "$legacy" \
   --arg current "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" '
   def version: select(test("^v[0-9]+[.][0-9]+[.][0-9]+$")) | ltrimstr("v") | split(".") | map(tonumber);
-  def complete:
+  def complete($refs):
     ([.assets[].name] | sort) as $files |
-    .tag_name as $v |
+    .tag_name as $v | .target_commitish as $commit |
+    ([$names[] | sub("\\{version\\}"; $v[1:])] | sort) as $expected |
     all(.assets[]; .state == "uploaded" and .size > 0) and
-    ($files == ([$names[] | sub("\\{version\\}"; $v[1:])] | sort) or
+    ($files == $expected or
+     (($legacy | index($commit)) != null and
+      $files == ($expected | map(select(startswith($product + "_gui_linux_") | not))) and
+      (if $refs[$v] != null and $refs[$v].commit.sha != $commit then error("Historical release tag mismatch") else true end)) or
      $files == ["\($product)_linux_release_\($v).zip", "\($product)_linux_test_\($v).zip"]);
   INDEX($tags[][]; .name) as $refs |
-  ([$releases[][] | select((.draft or .prerelease) | not) | select(.tag_name | version) | select(complete)]
+  ([$releases[][] | select((.draft or .prerelease) | not) | select(.tag_name | version) | select(complete($refs))]
     | sort_by(.tag_name | version) | reverse) as $published |
   if $refs.latest.commit.sha != $sha or $refs[$current].commit.sha != $sha or $published[0].tag_name != $current
     then error("Current release or tag not ready")

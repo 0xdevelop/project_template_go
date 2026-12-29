@@ -55,6 +55,8 @@ jobs:
         include:
           - {os: linux,   arch: amd64, runner: ubuntu-24.04,     target: '',  shell: bash}
           - {os: linux,   arch: arm64, runner: ubuntu-24.04-arm, target: '',  shell: bash}
+          - {os: linux,   arch: amd64, runner: ubuntu-24.04,     target: gui, shell: bash}
+          - {os: linux,   arch: arm64, runner: ubuntu-24.04-arm, target: gui, shell: bash}
           - {os: darwin,  arch: arm64, runner: macos-15,         target: gui, shell: bash}
           - {os: windows, arch: amd64, runner: windows-2025,     target: gui, shell: 'msys2 {0}'}
     runs-on: ${{ matrix.runner }}
@@ -100,6 +102,13 @@ jobs:
       - name: Install create-dmg
         if: runner.os == 'macOS' && env.OPERATION != 'prebuild'
         run: brew install create-dmg
+      - name: Install Linux GUI dependencies
+        if: matrix.os == 'linux' && matrix.target == 'gui'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential zip unzip \
+            libgl1-mesa-dev libglu1-mesa-dev libx11-dev libxext-dev libxinerama-dev \
+            libxfixes-dev libxcursor-dev libxft-dev libxrender-dev libfontconfig1-dev
       - name: PreBuild
         run: |
           set -euo pipefail
