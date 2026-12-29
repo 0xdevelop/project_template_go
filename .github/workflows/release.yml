@@ -27,7 +27,8 @@ jobs:
   Prepare:
     if: >-
       github.ref == 'refs/heads/main' &&
-      (startsWith(github.event.head_commit.message, 'Release:--: v') || inputs.operation)
+      (startsWith(github.event.head_commit.message, 'Prepare release v') ||
+       startsWith(github.event.head_commit.message, 'Release:--: v') || inputs.operation)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -40,6 +41,7 @@ jobs:
         with:
           fetch-depth: 0
       - id: target
+        name: Prepare ${{ env.OPERATION }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/release.sh prepare
@@ -149,6 +151,7 @@ jobs:
     continue-on-error: ${{ inputs.operation != 'cleanup' }}
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/checkout@v7

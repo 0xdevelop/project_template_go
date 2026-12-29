@@ -9,8 +9,8 @@ sha=$(git rev-parse HEAD)
 version=$CURRENT_VERSION
 draft="draft-$GITHUB_RUN_ID-$sha"
 release_inventory=""
-[[ $GITHUB_REF == refs/heads/main && ${TARGET_SHA:-$GITHUB_SHA} == "$sha" ]]
-[[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && -n $package_repo ]]
+[[ $GITHUB_REF == refs/heads/main && ${TARGET_SHA:-$GITHUB_SHA} == "$sha" ]] || exit 1
+[[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && -n $package_repo ]] || exit 1
 
 release_refs() {
     refs=$(git ls-remote --refs origin refs/heads/main refs/tags/latest 'refs/tags/v*') || return 1
@@ -18,7 +18,7 @@ release_refs() {
     alias_sha=$(awk '$2=="refs/tags/latest" {print $1}' <<< "$refs")
     tag=$(awk -v ref="refs/tags/$version" '$2==ref {print $1}' <<< "$refs")
     highest=$(awk '$2~/^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ {print substr($2,11)}' <<< "$refs" | sort -V | tail -1)
-    [[ -n $head ]]
+    [[ -n $head ]] || return 1
 }
 
 # 旧流水线的失败标签不能当作成功发布。只允许越过没有正式 Release 的空档。
@@ -43,40 +43,42 @@ release_baseline() {
 release_draft() {
     local ids
     ids=$(gh api --paginate "$repo/releases?per_page=100" |
-        jq -r --arg t "$draft" --arg s "$sha" '.[] | select(.draft and .tag_name==$t and .target_commitish==$s) | .id') || return 1
+        jq -r --arg t "$draft" --arg s "$sha" --arg v "$version" '.[] | select(.tag_name==$t) |
+            if .draft==true and .prerelease==false and .target_commitish==$s and .name==$v and
+                .author.login=="github-actions[bot]" and .author.type=="Bot"
+            then .id else error("同名草稿归属不符，停止复用") end') || return 1
     if [[ -z $ids ]]; then
         ids=$(gh api -X POST "$repo/releases" -f tag_name="$draft" -f target_commitish="$sha" \
             -f name="$version" -F body=@"changelog/$version.md" -F draft=true --jq .id) || return 1
     fi
-    [[ $ids =~ ^[0-9]+$ ]] && echo "$ids"
+    [[ $ids =~ ^[0-9]+$ ]] || return 1
+    echo "$ids"
 }
 
 release_prepare() {
-    local id prior
+    local id
     case "$OPERATION" in
         latest|cleanup)
-            version=$(gh api "$repo/releases/latest" --jq .tag_name)
-            [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-            sha=$(git rev-parse "refs/tags/$version")
-            git merge-base --is-ancestor "$sha" HEAD
+            version=$(gh api "$repo/releases/latest" --jq .tag_name) || return 1
+            [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+            sha=$(git rev-parse "refs/tags/$version") || return 1
+            git merge-base --is-ancestor "$sha" HEAD || return 1
             if ! git cat-file -e "$sha:.github/release.sh" 2>/dev/null ||
                 ! git grep -q '^package_release_files()' "$sha" -- scripts/package_release.sh; then
                 echo "$version 没有本流程的发布脚本和交付清单，停止恢复和清理，保留历史版本。" >&2
                 exit 1
             fi
-            [[ $(git show "$sha:$VersionFile" | release_version) == "$version" ]] ;;
+            [[ $(git show "$sha:$VersionFile" | release_version) == "$version" ]] || return 1 ;;
         full)
-            release_retry release_refs
+            release_retry release_refs || return 1
             if [[ $tag == "$sha" ]]; then
                 # 已经公开的同一提交只进回读和别名恢复。
-                [[ $(gh api "$repo/releases/latest" --jq .tag_name) == "$version" ]]
+                [[ $(gh api "$repo/releases/latest" --jq .tag_name) == "$version" ]] || return 1
             else
-                [[ $(git log -1 --format=%s) == "Release:--: ${version}_"* && -s changelog/$version.md ]]
-                [[ $(git diff --diff-filter=A --name-only HEAD^ HEAD -- "changelog/$version.md") == "changelog/$version.md" ]]
-                prior=$(git show "HEAD^:$VersionFile" | release_version)
-                release_newer "$prior" "$version"
-                release_baseline
-                id=$(release_retry release_draft)
+                release_request_matches "$sha" "$version" ||
+                    { echo "发布申请的标题、版本或新增 changelog 不匹配" >&2; exit 1; }
+                release_baseline || return 1
+                id=$(release_retry release_draft) || return 1
                 echo "draft=$id" >> "$GITHUB_OUTPUT"
                 echo "build=true" >> "$GITHUB_OUTPUT"
             fi ;;
@@ -121,15 +123,15 @@ release_download() {
 
 release_upload_platform() {
     local mode file path id hash
-    [[ $DRAFT_ID =~ ^[0-9]+$ ]]
+    [[ $DRAFT_ID =~ ^[0-9]+$ ]] || return 1
     for mode in release test; do
         package_assets "$TARGET_OS" "$TARGET_ARCH" "$mode" "$BUILD_TARGET"
         for file in "${assets[@]}"; do
             path="$package_dir/$file"
-            [[ -s $path ]]
+            [[ -s $path ]] || return 1
             hash=$(package_sha256 "$path")
             id=$(release_retry release_upload)
-            [[ $id =~ ^[0-9]+$ ]]
+            [[ $id =~ ^[0-9]+$ ]] || return 1
             release_retry release_download "$id" "$hash"
             cmp "$path" "$RUNNER_TEMP/$file"
             echo "Verified $file sha256:$hash"
@@ -171,7 +173,7 @@ release_latest() {
     published=$(gh api "$repo/releases/latest") || return 1
     release_complete '' <<< "$published" || return 1
     release_refs || return 1
-    [[ $tag == "$sha" && $highest == "$version" ]]
+    [[ $tag == "$sha" && $highest == "$version" ]] || return 1
 }
 
 release_alias() {
@@ -182,13 +184,13 @@ release_alias() {
     elif [[ -z $alias_sha ]]; then
         gh api -X POST "$repo/git/refs" -f ref=refs/tags/latest -f sha="$sha" --silent || return 1
     fi
-    [[ $(git ls-remote --refs origin refs/tags/latest | cut -f1) == "$sha" ]]
+    [[ $(git ls-remote --refs origin refs/tags/latest | cut -f1) == "$sha" ]] || return 1
 }
 
 release_publish() {
     local manifest file id hash
     if [[ -n ${DRAFT_ID:-} ]]; then
-        [[ $OPERATION == full && $DRAFT_ID =~ ^[0-9]+$ ]]
+        [[ $OPERATION == full && $DRAFT_ID =~ ^[0-9]+$ ]] || return 1
         release_retry release_promote
     else
         release_retry release_latest
@@ -208,8 +210,8 @@ case "$1:$OPERATION" in
         if [[ $1 == publish ]]; then
             release_publish
         else
-            release_retry release_latest
-            [[ $alias_sha == "$sha" ]]
+            release_retry release_latest || exit 1
+            [[ $alias_sha == "$sha" ]] || { echo "Git latest 尚未对齐，停止清理。" >&2; exit 1; }
             GITHUB_REF_NAME="$version" GITHUB_SHA="$sha" bash ./scripts/release_cleanup.sh
         fi ;;
     *) exit 2 ;;

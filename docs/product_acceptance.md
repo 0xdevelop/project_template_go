@@ -24,14 +24,17 @@
 [release.yml](../.github/workflows/release.yml) 共用一份平台矩阵。实例项目调整交付范围时，同步调整 [package_release_files](../scripts/package_release.sh) 的附件清单和对应平台依赖。模板保留两种 Linux 服务、macOS 和 Windows 桌面交付，详见[构建说明](desktop.md)。
 
 1. 提交前运行 `./build.sh`。它先调用 `./pre_build.sh` 生成嵌入资源，核对方法文档，运行测试、静态检查和编译，再打包验包。桌面版追加 `gui`。实际业务提交先同步到 `origin/main`。
-2. 获得发版授权后，在干净且已同步的 `main` 上运行一次 `./git_tag.sh`。脚本递增版本，更新接口文档，从上次成功的 `latest` 汇总 changelog，本机构建通过后单独提交，只推 `main`。本机无需安装 gh 或创建标签。推送结果不明时先核对远端，必要时重推原提交。
-3. `Prepare` 验证升版提交、版本变化和新增 changelog，核对已发布版本与两个 latest。历史构建失败留下的裸标签保留。若已有正式 Release 尚未对齐 GitHub Latest 或 Git 的 `latest`，先恢复再发布。草稿只属于本次运行和提交。
-4. `Build` 在每台运行器上依次预检、打包并检查 release 和 test。原名直传非公开草稿，逐件按本地 SHA-256 核对 GitHub 的 `digest`，下载比对。所有平台通过后，`Publish` 复核完整清单、主分支和上次发布状态，公开 Release 和正式版本标签。回读 GitHub Latest、附件和版本标签后才推进 Git 的 `latest`。随后按[清理约定](release_cleanup.md)保留最近两次成功交付。
+2. 获得发版授权后，在干净且已同步的 `main` 上运行一次 `./git_tag.sh`。脚本递增版本，更新接口文档和 changelog，本机构建通过后单独提交发布申请 `Prepare release vX.Y.Z_YYYY-MM-DD_HH:MM:SS_UTC`，只推 `main`。本机无需安装 gh 或创建标签。推送结果不明时先核对远端，必要时重推原提交。
+3. `Prepare` 接受新标题和历史 `Release:--: vX.Y.Z_YYYY-MM-DD_HH:MM:SS_UTC`，按完整标题、版本递增和新建的同版 changelog 核验申请。同一次运行重试只复用本次提交的自动草稿。同一提交已经公开时只做回读和别名恢复。历史失败留下的裸标签保留。已发布版本的两个 latest 尚未对齐时，先恢复再发布。
+4. `Build` 在每台运行器上依次预检、打包并检查 release 和 test。原名直传非公开草稿，逐件按本地 SHA-256 核对 GitHub 的 `digest`，下载比对。所有平台通过后，`Publish` 复核完整清单、主分支和上次发布状态，公开 Release 和正式版本标签。回读 GitHub Latest、附件和最高正式标签后才推进 Git 的 `latest`。三处均回读到同一版本和提交才算发布成功。随后按[清理约定](release_cleanup.md)处理历史交付和过期草稿。
 5. 公开资产可下载后按第 1 节做安装与业务验收。
+
+变更区间从远端上一次成功的 `refs/tags/latest` 到本次升版前的 `HEAD`。失败留号后再升版，提交列表和计数仅排除完整匹配新旧格式的升版标题，保留中间的修复、相似标题和正文引用。变更说明不重复本次申请标题。文件概览和明细都排除 `changelog/v*.md`，其他文件照常统计。
 
 ### 失败恢复
 
 - 有明确的未分配运行器注解、所有异常作业均未获得机器且运行仍停在原失败轮次时，[Requeue](../.github/workflows/requeue.yml) 只重排原运行的失败项。含首次最多三次。容量提示、真实构建失败、混合失败、人工取消或提交已过期均不自动重排。网络问题核实后可在原运行使用 **Re-run failed jobs**。需要修改代码时保留已提交的版本号，修复后发下一版。
+- `Requeue` 标题显示上游工作流、运行编号、尝试次数和结论。看到“检查是否重排”时仍需查执行记录。无需重排、达到上限、仓库或触发类型不符时，标题直接说明。
 - 有权限者可在 `main` 手动运行 `Release_Build`。缺失触发时用 `full`。诊断用 `prebuild`、`release`、`test` 或 `verify`，分别做预检、单模式打包或双模式验包，均不发布。
 - 已公开且 GitHub Latest 正确，但 Git 别名落后时，用 `latest` 按已发布的标签重新下载校验并补别名。`cleanup` 仅恢复清理。缺少本流程脚本与清单的历史标签会在准备阶段停止，保留原状。两种恢复都不升版。
 - 本地离线回归运行 `bash scripts/test_release.sh` 和 `python3 scripts/test_release_cleanup.py`。模拟仓库、发布接口和队列用于验证失败边界，正式验收仍需使用真实发布资产。

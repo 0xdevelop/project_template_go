@@ -1,5 +1,11 @@
 name: Requeue
-run-name: Requeue Release_Build ${{ github.event.workflow_run.id }} after attempt ${{ github.event.workflow_run.run_attempt }}
+run-name: >-
+  ${{ github.event.workflow_run.name }} #${{ github.event.workflow_run.run_number }} · 第 ${{ github.event.workflow_run.run_attempt }} 次 · ${{ github.event.workflow_run.conclusion }} ·
+  ${{ (github.event.workflow_run.conclusion != 'failure' && github.event.workflow_run.conclusion != 'timed_out') && '无需重排' ||
+      github.event.workflow_run.head_repository.full_name != github.repository && '非本仓运行，跳过重排' ||
+      (github.event.workflow_run.event != 'push' && github.event.workflow_run.event != 'workflow_dispatch') && '触发类型不符，跳过重排' ||
+      github.event.workflow_run.run_attempt >= 3 && '已达重排上限' ||
+      '检查是否重排' }}
 on:
   workflow_run:
     workflows: [Release_Build]
