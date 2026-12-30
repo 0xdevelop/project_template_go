@@ -53,6 +53,17 @@ func APIMethods() []xjb_api_services.XJBAPIMethod {
 
 API key 前缀是 `config/config.go` 的 `APIKeyPrefix`，实例化时由 `new_project.sh` 写入。
 
+## 使用外部身份系统
+
+`auth_cfg.auth_type: bridge` 时，用户和令牌都归外部身份系统，配置样例见 `example_files/config_local_auth_bridge.yaml`。
+
+用户在身份系统登出后，已经发出的令牌到过期前仍然有效，要由本服务拦下：
+
+1. 在 `api/api.go` 的 `Options` 里设置 `options.Auth.Bridge.RevocationStore`。单实例用 `xjb_api_services.NewMemoryRevocationStore()`；多个实例必须自己实现共享存储，例如用 Redis，否则各实例的登出状态不一致。
+2. 写一个登出方法，在身份系统登出成功后调用 `xjb_api_services.RevokeBridgeUser(ctx, caller.UserID)`。
+
+不设置时只验证签名，启动日志会提示登出后的令牌仍可用。
+
 ## 常用写法
 
 | 需要 | 写法 |

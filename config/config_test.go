@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -58,5 +59,31 @@ func TestPrimaryAloneSwitchesTheDatabase(t *testing.T) {
 		if err != nil || storage.Primary != want {
 			t.Fatalf("%s resolved to %v %v", primary, storage.Primary, err)
 		}
+	}
+}
+
+// 旧实例升级时，只写了 mysql_cfg 的配置必须得到能照着改的提示，不能悄悄换成别的库。
+func TestLegacyMysqlConfigExplainsTheMigration(t *testing.T) {
+	previous := GlobalConfig
+	t.Cleanup(func() { GlobalConfig = previous })
+	legacy := "mysql_cfg:\n  dbname: app\n  dbuser: app\n  dbport: \"3306\"\n"
+	for name, test := range map[string]struct {
+		content string
+		want    error
+	}{
+		"legacy only":             {legacy, errLegacyMysql},
+		"legacy next to sqlite":   {legacy + "storage_cfg:\n  storage_sqlite:\n    enabled: true\n    path: ./data/app.db\n", errLegacyMysql},
+		"already moved":           {legacy + "storage_cfg:\n  storage_mysql:\n    enabled: true\n    dbname: app\n", nil},
+		"empty block in old file": {"mysql_cfg: null\nstorage_cfg:\n  storage_sqlite:\n    enabled: true\n    path: ./data/app.db\n", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(file, []byte(test.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := LoadConfig(file); !errors.Is(err, test.want) {
+				t.Fatalf("error = %v, want %v", err, test.want)
+			}
+		})
 	}
 }

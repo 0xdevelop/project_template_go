@@ -10,6 +10,19 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
+// errLegacyMysql 让还在用旧根配置的实例明确知道怎么改，而不是只看到没有数据库。
+var errLegacyMysql = errors.New("mysql_cfg is no longer supported: move it to storage_cfg.storage_mysql and set storage_cfg.primary to mysql, see docs/storage.md")
+
+// usesLegacyMysql 判断数据库是否只写在旧的 mysql_cfg 里。以前两处都写时以 storage_mysql 为准，这种配置不受影响。
+func usesLegacyMysql(document map[string]interface{}) bool {
+	legacy, _ := document["mysql_cfg"].(map[string]interface{})
+	if name, _ := legacy["dbname"].(string); strings.TrimSpace(name) == "" {
+		return false
+	}
+	storage, _ := document["storage_cfg"].(map[string]interface{})
+	return storage["storage_mysql"] == nil
+}
+
 // validateAuthDeliveryDocument rejects misspelled/legacy provider blocks instead of silently treating a misspelled email configuration as absent.
 // This is limited to auth routing/email/verification keys; no credentials or configuration values enter errors.
 func validateAuthDeliveryDocument(buf []byte, ext string) error {
@@ -30,6 +43,9 @@ func validateAuthDeliveryDocument(buf []byte, ext string) error {
 	}
 	if err != nil {
 		return errors.New("cannot inspect auth delivery configuration")
+	}
+	if usesLegacyMysql(document) {
+		return errLegacyMysql
 	}
 	raw, exists := document["auth_cfg"]
 	if !exists || raw == nil {

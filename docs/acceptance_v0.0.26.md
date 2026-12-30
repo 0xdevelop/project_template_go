@@ -55,7 +55,7 @@
 
 用 vfkit 启动临时 Ubuntu 24.04.5 LTS，内核 `6.8.0-155-generic`，`aarch64`，PID 1 为 systemd。09:18:36 至 09:20:09 准备虚拟机工具，随后关机。验收启动时不配置外部网卡，`/sys/class/net` 只有 `lo`。用临时块设备送入上表的 arm64 服务 release ZIP、arm64 DEB 和 4 个 Linux 桌面 ZIP，在虚拟机内执行 `sha256sum -c selected.sha`，6 件均通过。
 
-10:14:20 首次启动，安装成功，`test` 正常。临时验收脚本将未知方法的错误内容与展示用的简写字符串直接比较，10:14:26 中断，10:14:57 关机。10:15:26 再次启动，读取上次响应，`content[0].text` 实为含 `error_code=10001` 和 `error_msg="method not found"` 的 JSON 字符串，符合[接口契约](api_description.md)。修正验收脚本的解析方式，10:15:31 先用菜单 3 卸载首轮安装，确认安装目录和单元均不存在，重新校验 6 件原包后完整执行以下步骤。
+10:14:20 首次启动，安装成功，`test` 正常。临时验收脚本将未知方法的错误内容与展示用的简写字符串直接比较，10:14:26 中断，10:14:57 关机。10:15:26 再次启动，读取上次响应，`content[0].text` 实为含 `error_code=10001` 和 `error_msg="method not found"` 的 JSON 字符串，符合[接口契约](https://github.com/0xdevelop/project_template_go/blob/v0.0.26/docs/api_description.md)。修正验收脚本的解析方式，10:15:31 先用菜单 3 卸载首轮安装，确认安装目录和单元均不存在，重新校验 6 件原包后完整执行以下步骤。
 
 ### 安装、调用与卸载
 

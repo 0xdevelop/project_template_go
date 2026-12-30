@@ -64,4 +64,4 @@ macOS 应用包的日志和默认 SQLite 文件也写入用户目录下同一项
 
 如果没有可用托盘，程序会记录警告。macOS 保留 Dock 恢复入口，Windows 和 Linux 保留窗口并提示使用系统最小化。Linux 桌面需要支持 StatusNotifierItem 的会话。
 
-窗口和托盘的“退出程序”、macOS 的系统退出请求以及进程退出信号共用 `common.NotifyExitContext`。取消后 `fltk2go.Quit` 唤醒 `RunUntilQuit`，释放托盘和窗口，再由 main 依次关闭 frontend、停止 API、停止 Policy 并等待在途任务，最后关闭存储。调试台随进程结束。
+窗口和托盘的“退出程序”、macOS 的系统退出请求以及进程退出信号共用 `common.NotifyExitContext`。取消后 `fltk2go.Quit` 唤醒 `RunUntilQuit`，释放托盘和窗口，再由 main 依次关闭 frontend、停止 API，最后关闭数据库。在途的异步任务先等 5 秒，之后取消，下次启动继续。调试台随进程结束。

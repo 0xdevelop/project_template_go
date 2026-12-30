@@ -25,6 +25,15 @@ update:
 
 旧实例首次升级到双架构版本前，若仍使用原来的默认地址，请将文件名中的 `_linux_release_` 改为 `_linux_{arch}_release_`。旧版升级命令已支持该占位符。自定义发布源按实际文件名配置。
 
+## 升级到使用 xjbBox API SDK 的版本
+
+v0.0.26 及更早的实例升级前先确认两件事。升级命令只看服务能否重启，配置不合规时服务会反复退出，需要按日志改配置或执行 `rollback`。
+
+- 配置里还有 `mysql_cfg` 的，先按[迁移说明](storage.md#从旧配置迁移)改成 `storage_cfg`。
+- 使用 gRPC 的客户端，服务名从 `<项目名>.api.v1.APIService` 改为 `xjb_api.v1.APIService`，需要同步更新。JSON-RPC、MCP 和 WebSocket 不受影响。
+
+账户、登录状态、API key 和任务沿用原来的表。
+
 默认安装根是 `/project_template_go`，系统级单元在 `/etc/systemd/system`。升级或回退成功后执行 `systemctl restart project_template_go.service`（不带 `--user`），一般需要 root 或 sudo。
 
 下载后按 release 资产的 sha256 校验，失败不改安装目录。包内只取文件名恰好等于程序名的那个文件。当前二进制先复制为 `project_template_go.bak_<时间戳>`，再写入新文件。配置缺 `update` 项时，先备份 `config.yaml.bak_<时间戳>`，再只补缺失项。`rollback` 默认用时间戳最新的备份；也可指定备份文件名。回退前会再留一份当前二进制的新备份。旧备份不会自动删除。
