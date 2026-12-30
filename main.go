@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/0xdevelop/project_template_go/ability"
 	"github.com/0xdevelop/project_template_go/api"
 	"github.com/0xdevelop/project_template_go/common"
 	"github.com/0xdevelop/project_template_go/common/app_path"
@@ -16,12 +17,12 @@ import (
 	"github.com/0xdevelop/project_template_go/custom_cmd"
 	"github.com/0xdevelop/project_template_go/frontend"
 	"github.com/0xdevelop/project_template_go/guis"
-	"github.com/0xdevelop/project_template_go/policy"
-	"github.com/0xdevelop/project_template_go/storage"
 	"github.com/0xdevelop/project_template_go/test_ui"
 	"github.com/0xdevelop/xjbBox"
+	"github.com/0xdevelop/xjbBox/xjb_api_services"
 	"github.com/0xdevelop/xjbBox/xjb_cmd"
 	"github.com/0xdevelop/xjbBox/xjb_log"
+	"github.com/0xdevelop/xjbBox/xjb_storage"
 )
 
 var (
@@ -126,34 +127,35 @@ func main() {
 			os.Exit(1)
 		}
 	})
-	if config.GlobalConfig == nil {
-		xjb_log.LogErrorf("config file loaded，but config file is null, stop proc")
+	if config.GlobalConfig == nil || config.GlobalConfig.StorageCfg == nil {
+		xjb_log.LogErrorf("config file loaded，but config file or storage_cfg is null, stop proc")
 		os.Exit(1)
 	}
 
-	if err := storage.OpenStorage(); err != nil {
+	storage := xjb_storage.Instance()
+	if err := storage.OpenWithConfig(xjb_storage.XJBStorageDBTypeUnknown, *config.GlobalConfig.StorageCfg); err != nil {
 		xjb_log.LogErrorf("storage open failed: %v", err)
 		return
 	}
 	defer func() {
-		if err := storage.CloseStorage(); err != nil {
+		if err := storage.Close(); err != nil {
 			xjb_log.LogErrorf("storage close failed: %v", err)
 		}
 	}()
-	if err := storage.GormAutoMigrate(); err != nil {
-		xjb_log.LogErrorf("gorm AutoMigrate failed: %v", err)
+	db, err := storage.DB(context.Background())
+	if err != nil {
+		xjb_log.LogErrorf("primary database unavailable: %v", err)
 		return
 	}
-	xjb_log.LogInfof("storage migrated")
-
-	if err := config.GlobalConfig.ApiCfg.Validate(); err != nil {
-		xjb_log.LogErrorf("api config invalid: %v; refusing to start", err)
+	if err = db.AutoMigrate(ability.Models()...); err != nil {
+		xjb_log.LogErrorf("business tables migrate failed: %v", err)
 		return
 	}
-	api.StartAPIServices(config.GlobalConfig.ApiCfg)
-	stopPolicy := policy.PolicyServicesStart()
-	defer stopPolicy()
-	defer api.StopApiServices()
+	if err = xjb_api_services.StartAPIServices(api.Options(config.GlobalConfig, db)); err != nil {
+		xjb_log.LogErrorf("api services start failed: %v", err)
+		return
+	}
+	defer xjb_api_services.StopAPIServices()
 	if config.CurrentApp.CurrentRunMode != xjbBox.RunModeRelease {
 		test_ui.LoadTestWeb()
 	}

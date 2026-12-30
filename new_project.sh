@@ -4,7 +4,7 @@
 #   wget -qO- https://raw.githubusercontent.com/0xdevelop/project_template_go/latest/new_project.sh | bash -s -- [module_path] <api_key_prefix>
 #
 # Run from inside your project directory (already cloned or freshly created).
-# api_key_prefix 必填，只含小写字母数字与下划线且以 _ 结尾（如 svc_），只替换实例凭证前缀。
+# api_key_prefix 必填，只含小写字母数字与下划线，以 _ 结尾，最长 12 个字符（如 svc_）。
 #
 # Examples:
 #   bash -s -- github.com/myorg/my_service svc_
@@ -23,7 +23,7 @@ usage() {
     echo "  module_path      Go module path (optional if go.mod already exists)"
     echo "                   e.g. my_project"
     echo "                        github.com/myorg/my_service"
-    echo "  api_key_prefix   实例 API key 前缀，必填，小写字母数字与下划线且以 _ 结尾，例如 svc_"
+    echo "  api_key_prefix   实例 API key 前缀，必填，小写字母数字与下划线，以 _ 结尾，最长 12，例如 svc_"
     echo ""
     echo "  If go.mod exists, module_path is auto-detected and only api_key_prefix is passed."
     exit 1
@@ -51,8 +51,8 @@ else
     usage
 fi
 
-if [[ ! "${API_KEY_PREFIX}" =~ ^[a-z0-9_]+_$ ]]; then
-    echo "Error: api_key_prefix must match ^[a-z0-9_]+_$ (e.g. svc_)."
+if [[ ! "${API_KEY_PREFIX}" =~ ^[a-z0-9_]{1,11}_$ ]]; then
+    echo "Error: api_key_prefix must match ^[a-z0-9_]{1,11}_$ (e.g. svc_)."
     exit 1
 fi
 
@@ -97,21 +97,7 @@ while IFS= read -r -d '' file; do
     fi
 done < <(find "${SCAFFOLD}" -type f \
     ! -path "*/.git/*" \
-    ! -name "*.pb.go" \
     -print0)
-
-# .pb.go 不参与 sed：生成物的 rawDesc 里嵌着 proto 路径字符串且带二进制长度前缀，
-# 文本替换会让长度失配，protobuf 解析直接越界 panic。正解是改 proto 源后重新生成。
-echo "[2b/3] Regenerating protobuf (proto sources were rewritten)..."
-if command -v protoc >/dev/null 2>&1 &&
-    command -v protoc-gen-go >/dev/null 2>&1 &&
-    command -v protoc-gen-go-grpc >/dev/null 2>&1; then
-    (cd "${SCAFFOLD}" && bash gen_proto.sh) ||
-        echo "WARN: gen_proto.sh 执行失败，请在新项目内手动重跑（否则 gRPC 面不可用）"
-else
-    echo "WARN: 未找到 protoc/protoc-gen-go/protoc-gen-go-grpc，.pb.go 仍是模板 module 路径。"
-    echo "      新项目内必须安装工具链后执行 ./gen_proto.sh 重新生成（否则 gRPC 面不可用）。"
-fi
 
 # ── 3. Patch config/config.go constants ──────────────────────────────────────
 echo "[3/3] Patching config/config.go..."
@@ -127,7 +113,12 @@ sed "${sed_in_place[@]}" -E \
     -e "s|^([[:space:]]*ProjectName[[:space:]]*=[[:space:]]*)\"[^\"]*\"|\\1\"${PROJECT_NAME}\"|" \
     -e 's|^([[:space:]]*ProjectVersion[[:space:]]*=[[:space:]]*)"[^"]*"|\1"v0.0.1"|' \
     -e "s|^([[:space:]]*ProjectBundleID[[:space:]]*=[[:space:]]*)\"[^\"]*\"|\\1\"${NEW_BUNDLE_ID}\"|" \
+    -e "s|^([[:space:]]*APIKeyPrefix[[:space:]]*=[[:space:]]*)\"[^\"]*\"|\\1\"${API_KEY_PREFIX}\"|" \
     "${CONFIG}"
+if ! grep -Eq "APIKeyPrefix[[:space:]]*= \"${API_KEY_PREFIX}\"" "${CONFIG}"; then
+    echo "Error: API key prefix was not applied to config/config.go."
+    exit 1
+fi
 
 # 安装文档同时使用可执行文件名、Debian/Cask 包名和 WinGet 发布者。
 PACKAGE_NAME=$(printf '%s' "${PROJECT_NAME}" | tr '[:upper:]_' '[:lower:]-')
@@ -152,50 +143,9 @@ if [[ -d "${SCAFFOLD}/changelog" ]]; then
     rm -f "${SCAFFOLD}/changelog"/*.md
 fi
 
-# ── Replace the credential prefix token only ─────────────────────────────────
-# 只换独立的 key_ 凭证前缀。api_key、key_hash、key_prefix、jwt 与邮件配置不动。
-echo "Replacing API key credential prefix..."
-SESSION_GO="${SCAFFOLD}/api/api_auth/api_auth_session/session.go"
-if [[ ! -f "${SESSION_GO}" ]]; then
-    echo "Error: session.go not found; API key prefix was not applied."
-    exit 1
-fi
-
-while IFS= read -r -d '' file; do
-    grep -qI '' "${file}" 2>/dev/null || continue
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-        sed -i '' -E \
-            "s#(^|[^A-Za-z0-9_])key_([^A-Za-z0-9_]|$)#\\1${API_KEY_PREFIX}\\2#g" \
-            "${file}"
-    else
-        sed -i -E \
-            "s#(^|[^A-Za-z0-9_])key_([^A-Za-z0-9_]|$)#\\1${API_KEY_PREFIX}\\2#g" \
-            "${file}"
-    fi
-done < <(find "${SCAFFOLD}" -type f \
-    ! -path "*/.git/*" \
-    ! -name "*.pb.go" \
-    -print0)
-
-if ! grep -F -q "const APIKeyPrefix = \"${API_KEY_PREFIX}\"" "${SESSION_GO}"; then
-    echo "Error: failed to replace APIKeyPrefix in session.go."
-    exit 1
-fi
-
-if [[ "${API_KEY_PREFIX}" != "key_" ]]; then
-    set +e
-    leftover="$(grep -r --exclude='*.pb.go' --exclude-dir='.git' -E -n -I '(^|[^A-Za-z0-9_])key_([^A-Za-z0-9_]|$)' "${SCAFFOLD}" 2>&1)"
-    leftover_status=$?
-    set -e
-    if [[ "${leftover_status}" -eq 0 ]]; then
-        echo "Error: API key prefix replace left credential token key_."
-        echo "${leftover}"
-        exit 1
-    elif [[ "${leftover_status}" -ne 1 ]]; then
-        echo "Error: failed to scan for leftover API key prefix."
-        echo "${leftover}"
-        exit 1
-    fi
+# 模块名变化后 import 顺序随之改变，统一格式化。
+if command -v gofmt >/dev/null; then
+    find "${SCAFFOLD}" -name "*.go" -print0 | xargs -0 gofmt -w
 fi
 
 # 配置已重置为实例的初始版本，文档同样由实例注册表生成。
@@ -225,7 +175,7 @@ if [[ ! -f "${TARGET_DIR}/README.md" ]]; then
 
 - 全量协作契约：\`AGENTS.md\`
 - API 方法清单：\`docs/api_methods.md\`（\`gen_api_docs.sh\` 生成，禁手改）
-- 各功能域契约：\`docs/ability_*.md\`
+- 增加业务接口：\`docs/extend_api.md\`
 - [桌面构建与运行](docs/desktop.md)
 - [下载安装与命令行安装](docs/installation.md)
 - 产品验收闭环：\`docs/product_acceptance.md\`（GitHub assets 安装、业务结果与卸载实测；README 只保留本短链）

@@ -21,12 +21,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/0xdevelop/project_template_go/api/api_common"
-	"github.com/0xdevelop/project_template_go/api/api_config"
-	api_grpc_protobuf "github.com/0xdevelop/project_template_go/api/api_grpc/protobuf"
-	"github.com/0xdevelop/project_template_go/api/api_supported_methods"
+	"github.com/0xdevelop/project_template_go/api"
 	"github.com/0xdevelop/project_template_go/config"
 	"github.com/0xdevelop/project_template_go/docs"
+	"github.com/0xdevelop/xjbBox/xjb_api_services"
+	"github.com/0xdevelop/xjbBox/xjb_api_services/xjb_api_grpc/xjb_api_grpc_protobuf"
 	"github.com/0xdevelop/xjbBox/xjb_log"
 	"github.com/coder/websocket"
 	"google.golang.org/grpc"
@@ -57,7 +56,7 @@ type apiMethod struct {
 	InputSchema map[string]interface{} `json:"inputSchema,omitempty"`
 	// Source 是来源标识；单一来源的服务留空，前端显示「本服务」。
 	Source string `json:"source"`
-	// Protected 为 true 表示受门禁（入参含 jwt_token）；Public 是注册表上的免门禁标记。
+	// 三个标记由方法的准入方式换算，只供调试台筛选。
 	Protected     bool `json:"protected"`
 	AcceptsOrgID  bool `json:"acceptsOrgId"`
 	Public        bool `json:"public"`
@@ -72,7 +71,7 @@ type webConfig struct {
 	// RESTEndpoint / HealthEndpoint 本服务没有，留空，前端隐藏对应页签与端口徽标。
 	RESTEndpoint   string `json:"restEndpoint"`
 	HealthEndpoint string `json:"healthEndpoint"`
-	// GRPCService 是 gRPC 服务全名（从 protobuf 描述符取），GRPCProtoImportPath 是 grpcurl 的 -import-path。
+	// GRPCService 是 gRPC 服务全名（从 SDK 的服务描述取）。proto 源在 SDK 里，GRPCProtoImportPath 留空。
 	GRPCService         string `json:"grpcService"`
 	GRPCProtoImportPath string `json:"grpcProtoImportPath"`
 	// SourceLabels 是来源标识到导航功能域名的映射；单一来源留空表。
@@ -148,7 +147,7 @@ func LoadTestWeb() {
 			name := strings.TrimPrefix(path.Clean(request.URL.Path), "/")
 			if name != "" {
 				if _, err := fs.Stat(webFS, name); err != nil {
-					api_common.HomeHandler(writer, request)
+					writer.WriteHeader(http.StatusOK)
 					return
 				}
 			}
@@ -164,7 +163,7 @@ func LoadTestWeb() {
 		}
 
 		go func() {
-			xjb_log.LogInfof("Test UI %s", api_config.ApiListenServingLine("http", uiCfg.BindAddress, uiCfg.Port, listener.Addr().String()))
+			xjb_log.LogInfof("Test UI listening on http://%s", listener.Addr())
 			if serveErr := server.Serve(listener); serveErr != nil &&
 				!errors.Is(serveErr, http.ErrServerClosed) {
 				xjb_log.LogErrorf("Test UI stopped unexpectedly: %v", serveErr)
@@ -231,22 +230,13 @@ type apiDocSource struct {
 	Markdown string `json:"markdown"`
 }
 
-// grpcServiceFullName 从 protobuf 描述符取 gRPC 服务全名（<package>.APIService），不写死。
-func grpcServiceFullName() string {
-	services := api_grpc_protobuf.File_api_proto.Services()
-	if services.Len() == 0 {
-		return ""
-	}
-	return string(services.Get(0).FullName())
-}
-
 // handleAPIDocPage 把对外方法文档注入 docs 页返回；对外不提供任何原始文件路由。
 // 文档内容在仓库 checkout 内优先读磁盘（编辑即生效），离仓运行时回落到随包 embed 的副本；
 // 任一失败路径与 API 侧一致，返回 Home 中性空响应，不输出任何提示信息。
 func handleAPIDocPage(writer http.ResponseWriter, request *http.Request, webFS fs.FS) {
 	page, err := fs.ReadFile(webFS, "docs_api.html")
 	if err != nil {
-		api_common.HomeHandler(writer, request)
+		writer.WriteHeader(http.StatusOK)
 		return
 	}
 	markdown, err := os.ReadFile(filepath.Join("docs", "api_methods.md"))
@@ -254,13 +244,13 @@ func handleAPIDocPage(writer http.ResponseWriter, request *http.Request, webFS f
 		markdown, err = docs.APIDocFS.ReadFile("api_methods.md")
 	}
 	if err != nil {
-		api_common.HomeHandler(writer, request)
+		writer.WriteHeader(http.StatusOK)
 		return
 	}
 	// json.Marshal 生成合法 JS 字符串字面量并转义 <、>、&，注入 script 安全。
 	sourceLiteral, err := json.Marshal([]apiDocSource{{Key: "api", Label: "API 契约", Markdown: string(markdown)}})
 	if err != nil {
-		api_common.HomeHandler(writer, request)
+		writer.WriteHeader(http.StatusOK)
 		return
 	}
 	rendered := strings.Replace(string(page), apiDocSourcePlaceholder, string(sourceLiteral), 1)
@@ -285,46 +275,33 @@ func handleConfig(writer http.ResponseWriter, _ *http.Request) {
 	if config.CurrentApp != nil {
 		webCfg.Project.RunMode = config.CurrentApp.CurrentRunMode.String()
 	}
-	if api_config.CurrentApiCfg != nil {
-		if api_config.CurrentApiCfg.APICfgJsonRPC != nil {
-			webCfg.JSONRPCEndpoint = fmt.Sprintf(
-				"http://127.0.0.1:%d",
-				api_config.CurrentApiCfg.APICfgJsonRPC.Port,
-			)
+	if config.GlobalConfig != nil && config.GlobalConfig.ApiCfg != nil {
+		apiCfg := config.GlobalConfig.ApiCfg
+		if apiCfg.APICfgJsonRPC != nil {
+			webCfg.JSONRPCEndpoint = fmt.Sprintf("http://127.0.0.1:%d", apiCfg.APICfgJsonRPC.Port)
 		}
-		if api_config.CurrentApiCfg.APICfgMCP != nil {
-			webCfg.MCPEndpoint = fmt.Sprintf(
-				"http://127.0.0.1:%d",
-				api_config.CurrentApiCfg.APICfgMCP.Port,
-			)
+		if apiCfg.APICfgMCP != nil {
+			webCfg.MCPEndpoint = fmt.Sprintf("http://127.0.0.1:%d", apiCfg.APICfgMCP.Port)
 		}
-		if api_config.CurrentApiCfg.APICfgWebSocket != nil {
-			webCfg.WebSocketEndpoint = fmt.Sprintf(
-				"ws://127.0.0.1:%d",
-				api_config.CurrentApiCfg.APICfgWebSocket.Port,
-			)
+		if apiCfg.APICfgWebSocket != nil {
+			webCfg.WebSocketEndpoint = fmt.Sprintf("ws://127.0.0.1:%d", apiCfg.APICfgWebSocket.Port)
 		}
-		if api_config.CurrentApiCfg.APICfgGRPC != nil {
-			webCfg.GRPCEndpoint = fmt.Sprintf(
-				"grpc://127.0.0.1:%d",
-				api_config.CurrentApiCfg.APICfgGRPC.Port,
-			)
+		if apiCfg.APICfgGRPC != nil {
+			webCfg.GRPCEndpoint = fmt.Sprintf("grpc://127.0.0.1:%d", apiCfg.APICfgGRPC.Port)
 		}
 	}
 
-	for _, method := range api_supported_methods.Methods() {
+	for _, method := range xjb_api_services.Methods(api.Options(config.GlobalConfig, nil)) {
 		webCfg.Methods = append(webCfg.Methods, apiMethod{
 			Name:          method.Name,
 			Description:   method.Description,
 			InputSchema:   method.InputSchema,
-			Protected:     !method.Public,
-			AcceptsOrgID:  false,
-			Public:        method.Public,
-			APIKeyAllowed: method.APIKeyAllowed,
+			Protected:     method.Access != xjb_api_services.XJBAPIMethodAccessPublic,
+			Public:        method.Access == xjb_api_services.XJBAPIMethodAccessPublic,
+			APIKeyAllowed: method.Access == xjb_api_services.XJBAPIMethodAccessAPIKey,
 		})
 	}
-	webCfg.GRPCService = grpcServiceFullName()
-	webCfg.GRPCProtoImportPath = "api/api_grpc/proto"
+	webCfg.GRPCService = xjb_api_grpc_protobuf.APIService_ServiceDesc.ServiceName
 	webCfg.SourceLabels = map[string]string{}
 	webCfg.RESTOperations = []struct{}{}
 	if webCfg.Methods == nil {
@@ -533,12 +510,12 @@ func proxyGRPC(ctx context.Context, proxyReq proxyRequest) (proxyResponse, error
 
 	var responseHeaders metadata.MD
 	var responseTrailers metadata.MD
-	request := &api_grpc_protobuf.CallRequest{}
+	request := &xjb_api_grpc_protobuf.CallRequest{}
 	if err = protojson.Unmarshal([]byte(proxyReq.Body), request); err != nil {
 		return proxyResponse{}, fmt.Errorf("decode gRPC request: %w", err)
 	}
 	startedAt := time.Now()
-	response, err := api_grpc_protobuf.NewAPIServiceClient(connection).Call(
+	response, err := xjb_api_grpc_protobuf.NewAPIServiceClient(connection).Call(
 		ctx,
 		request,
 		grpc.Header(&responseHeaders),

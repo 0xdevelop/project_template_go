@@ -54,7 +54,7 @@
 
 macOS 应用包的日志和默认 SQLite 文件也写入用户目录下同一项目的 `logs/` 和 `data/`，可以从只读镜像启动。其他构建的日志和相对路径的 SQLite 文件仍以可执行文件目录为基准。
 
-原生窗口在主线程处理事件。显示和隐藏窗口属于本地操作。“检查 API”在进程内调用 `api_executer.APIExecuter`，选择 Ability 已注册的公开方法 `test`，并检查 `CallToolResult.isError`。它能验证方法注册和执行，网络监听需要从相应协议另行验证。
+原生窗口在主线程处理事件。显示和隐藏窗口属于本地操作。“检查 API”在进程内用 `xjb_api_services.Call` 调用公开方法 `test`。它能验证方法注册和执行，网络监听需要从相应协议另行验证。
 
 扩展业务时沿用 `tools/call` 的 `name` 和 `arguments`。用户身份、API key 权限和异步受理由同一个执行入口处理。其他进程的客户端可以使用已有通信协议。
 

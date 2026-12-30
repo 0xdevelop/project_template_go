@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/0xdevelop/project_template_go/api/api_config"
 	"github.com/0xdevelop/project_template_go/frontend/frontend_config"
 	"github.com/0xdevelop/xjbBox/xjb_log"
 )
@@ -50,7 +49,7 @@ func FrontendServicesStart(cfg *frontend_config.FrontendConfig) (*http.Server, e
 		IdleTimeout:       60 * time.Second,
 	}
 	go func() {
-		xjb_log.LogInfof("Frontend %s", api_config.ApiListenServingLine("http", cfg.BindAddress, cfg.Port, listener.Addr().String()))
+		xjb_log.LogInfof("Frontend listening on http://%s", listener.Addr())
 		if serveErr := server.Serve(listener); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 			xjb_log.LogErrorf("frontend stopped unexpectedly: %v", serveErr)
 		}

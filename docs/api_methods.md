@@ -27,15 +27,15 @@
 200，`isError=true`，`content[0].text` 为
 `{"error_code":...,"error_msg":"..."}`。
 
-**凭证怎么带**：除 Public 方法（`test`、验证码、注册、登录、refresh）外，每个方法都经统一
-准入门禁。HTTP 使用 `Authorization: Bearer <凭证>` 头，gRPC 使用 `authorization` metadata，
-WebSocket 可在握手请求头中携带。一次调用只带一种凭证。`auth_type` 一次只开一种。
-`jwt` 时，`key_` 前缀单独校验 API key（sha256 查库、对上用户、未吊销，不是 JWT 校验），其余校验自签 JWT 与未撤销 session；两边通过后才加载同一个 DB 用户。身份是 UserID，`api_key_id` 只是 key 行句柄。
-JWT 可调用全部受保护方法；API key 还须注册项显式设置 `APIKeyAllowed: true`，默认 false 拒绝。Public 方法完全跳过鉴权，也不读取该字段。此字段由后端注册设置，不是调用参数。
-`bridge` 时校验外部 IdP 令牌（本地公钥验签），身份是 claims，没有本地用户行；不接受本地 API key，也没有拿外部系统的 api key 在本地当凭证的入口。
-JSON-RPC、WebSocket、gRPC 也可显式使用兼容字段 `arguments.jwt_token`（优先于头，门禁验证后移除，业务方法不可见；字段名不表示 API key 走 JWT 校验）。
-浏览器原生 WebSocket 无法自行设置 Authorization 头，使用该兼容字段。
-MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_token`。
+**凭证怎么带**：公开方法不需要凭证。其他方法在 HTTP 请求头带 `Authorization: Bearer <凭证>`，
+gRPC 用 `authorization` metadata，WebSocket 在握手请求头中携带。一次调用只带一种凭证。
+
+- 登录后拿到的 `jwt_token` 可以调用全部方法。
+- 以 `key_` 开头的 API key 供第三方程序使用，只能调用标明接受 API key 的方法。
+  登录后用 `auth.api_key.issue` 签发，明文只返回一次。
+
+浏览器原生 WebSocket 不能设置请求头，JSON-RPC、WebSocket、gRPC 也可以把凭证放在 `arguments.jwt_token`，优先于请求头。
+MCP 的 `tools/list` 只列出当前凭证能调用的方法。
 
 **方法节怎么读**：每个方法节给出方法语义、`arguments` **传参举例**（必填字段的
 实际请求形态，占位值按真实值替换）与 `arguments` **JSON Schema**（机器可校验的
@@ -53,28 +53,13 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 | 10004 | permission denied |
 | 10005 | verification code delivery failed |
 
-# 3. test
+# 3. Auth
 
-准入：公开，不鉴权，不读取 JWT 或 `APIKeyAllowed`。
+## 3.1. auth.verify_code.send.email
 
-检查统一 API 调用链是否可用
+准入：公开，无需凭证。
 
-`arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
-
-```json
-{
-  "additionalProperties": false,
-  "type": "object"
-}
-```
-
-# 4. Auth
-
-## 4.1. auth.verify_code.send.email
-
-准入：公开，不鉴权，不读取 JWT 或 `APIKeyAllowed`。
-
-生成邮箱验证码并记录 INFO 日志；邮件可选
+发送邮箱验证码
 
 `arguments` 传参举例（仅含必填字段）：
 
@@ -104,9 +89,9 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-## 4.2. auth.verify_code.check.email
+## 3.2. auth.verify_code.check.email
 
-准入：公开，不鉴权，不读取 JWT 或 `APIKeyAllowed`。
+准入：公开，无需凭证。
 
 检查邮箱验证码
 
@@ -144,11 +129,11 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-## 4.3. auth.verify_code.send.sms
+## 3.3. auth.verify_code.send.sms
 
-准入：公开，不鉴权，不读取 JWT 或 `APIKeyAllowed`。
+准入：公开，无需凭证。
 
-发送短信验证码（暂不支持）
+发送短信验证码
 
 `arguments` 传参举例（仅含必填字段）：
 
@@ -176,11 +161,11 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-## 4.4. auth.verify_code.check.sms
+## 3.4. auth.verify_code.check.sms
 
-准入：公开，不鉴权，不读取 JWT 或 `APIKeyAllowed`。
+准入：公开，无需凭证。
 
-检查短信验证码（暂不支持）
+检查短信验证码
 
 `arguments` 传参举例（仅含必填字段）：
 
@@ -214,11 +199,11 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-## 4.5. auth.register
+## 3.5. auth.register
 
-准入：公开，不鉴权，不读取 JWT 或 `APIKeyAllowed`。
+准入：公开，无需凭证。
 
-使用邮箱验证码注册账户；user_name 为注册必填主标识
+使用邮箱验证码注册账户
 
 `arguments` 传参举例（仅含必填字段）：
 
@@ -268,9 +253,9 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-## 4.6. auth.login.email
+## 3.6. auth.login.email
 
-准入：公开，不鉴权，不读取 JWT 或 `APIKeyAllowed`。
+准入：公开，无需凭证。
 
 使用邮箱登录
 
@@ -317,9 +302,9 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-## 4.7. auth.login.phone
+## 3.7. auth.login.phone
 
-准入：公开，不鉴权，不读取 JWT 或 `APIKeyAllowed`。
+准入：公开，无需凭证。
 
 使用手机号登录
 
@@ -369,71 +354,41 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-## 4.8. auth.logout
+## 3.8. auth.logout
 
-准入：受保护；本地账户形态支持 JWT，拒绝 API key。
+准入：登录凭证，不接受 API key。
 
 撤销当前登录状态
 
-`arguments` 传参举例（仅含必填字段）：
+`arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
 
 ```json
-{}
+{
+  "additionalProperties": false,
+  "properties": {},
+  "type": "object"
+}
 ```
 
-可选字段：`jwt_token`。
+## 3.9. auth.jwt_token.check
+
+准入：登录凭证或 API key。
+
+检查当前凭证，返回用户身份和凭证来源
 
 `arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
 
 ```json
 {
   "additionalProperties": false,
-  "properties": {
-    "jwt_token": {
-      "description": "一次只带一种凭证：自签 JWT，或 key_ 前缀 API key（校验不同，API key 仅限已授权方法）。已带 Authorization: Bearer 时省略；显式传入优先于头。",
-      "maxLength": 8192,
-      "minLength": 1,
-      "type": "string"
-    }
-  },
+  "properties": {},
   "type": "object"
 }
 ```
 
-## 4.9. auth.jwt_token.check
+## 3.10. auth.jwt_token.refresh
 
-准入：受保护；本地账户形态支持 JWT 和 API key，分别校验。
-
-按凭证种类分别检查当前自签 JWT 或 API key，返回用户身份与凭证来源；api_key_id 只是 key 行句柄
-
-`arguments` 传参举例（仅含必填字段）：
-
-```json
-{}
-```
-
-可选字段：`jwt_token`。
-
-`arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
-
-```json
-{
-  "additionalProperties": false,
-  "properties": {
-    "jwt_token": {
-      "description": "一次只带一种凭证：自签 JWT，或 key_ 前缀 API key（校验不同，API key 仅限已授权方法）。已带 Authorization: Bearer 时省略；显式传入优先于头。",
-      "maxLength": 8192,
-      "minLength": 1,
-      "type": "string"
-    }
-  },
-  "type": "object"
-}
-```
-
-## 4.10. auth.jwt_token.refresh
-
-准入：公开，不鉴权，不读取 JWT 或 `APIKeyAllowed`。
+准入：公开，无需凭证。
 
 轮换 refresh token 并签发新 JWT token
 
@@ -464,11 +419,11 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-## 4.11. auth.api_key.issue
+## 3.11. auth.api_key.issue
 
-准入：受保护；本地账户形态支持 JWT，拒绝 API key。
+准入：登录凭证，不接受 API key。
 
-签发当前用户的 API key，明文只返回一次；仅登录 session 可签发，key 不能再签发。
+签发我的 API key，明文只返回一次；需要登录
 
 `arguments` 传参举例（仅含必填字段）：
 
@@ -478,20 +433,12 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-可选字段：`jwt_token`。
-
 `arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
 
 ```json
 {
   "additionalProperties": false,
   "properties": {
-    "jwt_token": {
-      "description": "一次只带一种凭证：自签 JWT，或 key_ 前缀 API key（校验不同，API key 仅限已授权方法）。已带 Authorization: Bearer 时省略；显式传入优先于头。",
-      "maxLength": 8192,
-      "minLength": 1,
-      "type": "string"
-    },
     "name": {
       "maxLength": 64,
       "minLength": 1,
@@ -505,42 +452,27 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-## 4.12. auth.api_key.list
+## 3.12. auth.api_key.list
 
-准入：受保护；本地账户形态支持 JWT 和 API key，分别校验。
+准入：登录凭证或 API key。
 
-列出当前用户的 API key，不含明文与哈希；时间字段为 UTC 毫秒字符串。
-
-`arguments` 传参举例（仅含必填字段）：
-
-```json
-{}
-```
-
-可选字段：`jwt_token`。
+列出我的 API key，不含明文；时间为 UTC 毫秒字符串
 
 `arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
 
 ```json
 {
   "additionalProperties": false,
-  "properties": {
-    "jwt_token": {
-      "description": "一次只带一种凭证：自签 JWT，或 key_ 前缀 API key（校验不同，API key 仅限已授权方法）。已带 Authorization: Bearer 时省略；显式传入优先于头。",
-      "maxLength": 8192,
-      "minLength": 1,
-      "type": "string"
-    }
-  },
+  "properties": {},
   "type": "object"
 }
 ```
 
-## 4.13. auth.api_key.revoke
+## 3.13. auth.api_key.revoke
 
-准入：受保护；本地账户形态支持 JWT，拒绝 API key。
+准入：登录凭证，不接受 API key。
 
-吊销一把 API key；仅登录 session 可吊销，且只能吊销自己的 key。
+吊销我的一把 API key，立即失效；需要登录
 
 `arguments` 传参举例（仅含必填字段）：
 
@@ -549,8 +481,6 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
   "api_key_id": "<api_key_id>"
 }
 ```
-
-可选字段：`jwt_token`。
 
 `arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
 
@@ -563,12 +493,6 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
       "maxLength": 36,
       "minLength": 36,
       "type": "string"
-    },
-    "jwt_token": {
-      "description": "一次只带一种凭证：自签 JWT，或 key_ 前缀 API key（校验不同，API key 仅限已授权方法）。已带 Authorization: Bearer 时省略；显式传入优先于头。",
-      "maxLength": 8192,
-      "minLength": 1,
-      "type": "string"
     }
   },
   "required": [
@@ -578,11 +502,11 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-## 4.14. auth.api_key.delete
+## 3.14. auth.api_key.delete
 
-准入：受保护；本地账户形态支持 JWT，拒绝 API key。
+准入：登录凭证，不接受 API key。
 
-删除一把已吊销的 API key；未吊销拒绝删除。仅登录 session 可删自己的 key。
+删除我的一把已吊销的 API key；需要登录
 
 `arguments` 传参举例（仅含必填字段）：
 
@@ -591,8 +515,6 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
   "api_key_id": "<api_key_id>"
 }
 ```
-
-可选字段：`jwt_token`。
 
 `arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
 
@@ -605,12 +527,6 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
       "maxLength": 36,
       "minLength": 36,
       "type": "string"
-    },
-    "jwt_token": {
-      "description": "一次只带一种凭证：自签 JWT，或 key_ 前缀 API key（校验不同，API key 仅限已授权方法）。已带 Authorization: Bearer 时省略；显式传入优先于头。",
-      "maxLength": 8192,
-      "minLength": 1,
-      "type": "string"
     }
   },
   "required": [
@@ -620,13 +536,13 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-# 5. User
+# 4. User
 
-## 5.1. user.nickname.change
+## 4.1. user.nickname.change
 
-准入：受保护；本地账户形态支持 JWT，拒绝 API key。
+准入：登录凭证，不接受 API key。
 
-修改当前用户昵称
+修改我的昵称
 
 `arguments` 传参举例（仅含必填字段）：
 
@@ -636,20 +552,12 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-可选字段：`jwt_token`。
-
 `arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
 
 ```json
 {
   "additionalProperties": false,
   "properties": {
-    "jwt_token": {
-      "description": "一次只带一种凭证：自签 JWT，或 key_ 前缀 API key（校验不同，API key 仅限已授权方法）。已带 Authorization: Bearer 时省略；显式传入优先于头。",
-      "maxLength": 8192,
-      "minLength": 1,
-      "type": "string"
-    },
     "nick_name": {
       "maxLength": 32,
       "minLength": 1,
@@ -663,13 +571,13 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-# 6. Task
+# 5. Task
 
-## 6.1. task.get
+## 5.1. task.get
 
-准入：受保护；本地账户形态支持 JWT 和 API key，分别校验。
+准入：登录凭证或 API key。
 
-查询我的异步任务状态、步进（steps/current_step）与结果
+查询我的异步任务状态、步进和结果
 
 `arguments` 传参举例（仅含必填字段）：
 
@@ -679,21 +587,14 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-可选字段：`jwt_token`。
-
 `arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
 
 ```json
 {
   "additionalProperties": false,
   "properties": {
-    "jwt_token": {
-      "description": "一次只带一种凭证：自签 JWT，或 key_ 前缀 API key（校验不同，API key 仅限已授权方法）。已带 Authorization: Bearer 时省略；显式传入优先于头。",
-      "maxLength": 8192,
-      "minLength": 1,
-      "type": "string"
-    },
     "task_id": {
+      "format": "uuid",
       "maxLength": 36,
       "minLength": 36,
       "type": "string"
@@ -706,42 +607,27 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-## 6.2. task.list
+## 5.2. task.list
 
-准入：受保护；本地账户形态支持 JWT 和 API key，分别校验。
+准入：登录凭证或 API key。
 
-列出我的异步任务（新→旧，最多 50 条）
-
-`arguments` 传参举例（仅含必填字段）：
-
-```json
-{}
-```
-
-可选字段：`jwt_token`。
+列出我的异步任务，新的在前，最多 50 条
 
 `arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
 
 ```json
 {
   "additionalProperties": false,
-  "properties": {
-    "jwt_token": {
-      "description": "一次只带一种凭证：自签 JWT，或 key_ 前缀 API key（校验不同，API key 仅限已授权方法）。已带 Authorization: Bearer 时省略；显式传入优先于头。",
-      "maxLength": 8192,
-      "minLength": 1,
-      "type": "string"
-    }
-  },
+  "properties": {},
   "type": "object"
 }
 ```
 
-## 6.3. task.cancel
+## 5.3. task.cancel
 
-准入：受保护；本地账户形态支持 JWT 和 API key，分别校验。
+准入：登录凭证或 API key。
 
-取消我的排队中任务（执行中任务不可取消）
+取消我的排队中任务；执行中的任务不能取消
 
 `arguments` 传参举例（仅含必填字段）：
 
@@ -751,21 +637,14 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-可选字段：`jwt_token`。
-
 `arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
 
 ```json
 {
   "additionalProperties": false,
   "properties": {
-    "jwt_token": {
-      "description": "一次只带一种凭证：自签 JWT，或 key_ 前缀 API key（校验不同，API key 仅限已授权方法）。已带 Authorization: Bearer 时省略；显式传入优先于头。",
-      "maxLength": 8192,
-      "minLength": 1,
-      "type": "string"
-    },
     "task_id": {
+      "format": "uuid",
       "maxLength": 36,
       "minLength": 36,
       "type": "string"
@@ -774,6 +653,21 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
   "required": [
     "task_id"
   ],
+  "type": "object"
+}
+```
+
+# 6. test
+
+准入：公开，无需凭证。
+
+检查 API 调用链是否可用
+
+`arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
+
+```json
+{
+  "additionalProperties": false,
   "type": "object"
 }
 ```
@@ -782,9 +676,9 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 
 ## 7.1. resource.status
 
-准入：受保护；本地账户形态支持 JWT 和 API key，分别校验。
+准入：登录凭证或 API key。
 
-查询已配置的资源集合和最近一次下载字节快照。查询不会触发下载。任务状态见 task.get。
+查询资源集合和最近一次下载进度，不会触发下载
 
 `arguments` 传参举例（仅含必填字段）：
 
@@ -794,23 +688,14 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-可选字段：`jwt_token`。
-
 `arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
 
 ```json
 {
   "additionalProperties": false,
   "properties": {
-    "jwt_token": {
-      "description": "一次只带一种凭证：自签 JWT，或 key_ 前缀 API key（校验不同，API key 仅限已授权方法）。已带 Authorization: Bearer 时省略；显式传入优先于头。",
-      "maxLength": 8192,
-      "minLength": 1,
-      "type": "string"
-    },
     "set": {
-      "maxLength": 128,
-      "minLength": 1,
+      "description": "资源集合名",
       "type": "string"
     }
   },
@@ -823,9 +708,9 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 
 ## 7.2. resource.prepare
 
-准入：受保护；本地账户形态支持 JWT 和 API key，分别校验。
+准入：登录凭证或 API key。
 
-确认 resource.status 返回的指纹后，提交持久异步任务准备指定资源集合。后续业务由调用方启动。
+确认指纹后在后台准备资源集合，用 task.get 查询结果
 
 异步方法：受理后返回 `task_id`，进度与结果经任务查询方法读取。
 
@@ -838,8 +723,6 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
 }
 ```
 
-可选字段：`jwt_token`。
-
 `arguments` JSON Schema（约束说明，非请求体；`required` 数组 = 必填字段清单）：
 
 ```json
@@ -847,19 +730,11 @@ MCP 凭证使用 HTTP 头，`tools/list` 只暴露业务入参，不含 `jwt_tok
   "additionalProperties": false,
   "properties": {
     "confirmation_token": {
-      "maxLength": 64,
-      "minLength": 64,
-      "type": "string"
-    },
-    "jwt_token": {
-      "description": "一次只带一种凭证：自签 JWT，或 key_ 前缀 API key（校验不同，API key 仅限已授权方法）。已带 Authorization: Bearer 时省略；显式传入优先于头。",
-      "maxLength": 8192,
-      "minLength": 1,
+      "description": "resource.status 返回的确认指纹",
       "type": "string"
     },
     "set": {
-      "maxLength": 128,
-      "minLength": 1,
+      "description": "资源集合名",
       "type": "string"
     }
   },

@@ -39,7 +39,7 @@ func validateAuthDeliveryDocument(buf []byte, ext string) error {
 	if !ok {
 		return errors.New("auth_cfg must be an object")
 	}
-	if err = rejectUnknownAuthKeys(auth, "auth_cfg", "enabled auth_type email verification session bridge"); err != nil {
+	if err = rejectUnknownAuthKeys(auth, "auth_cfg", "enabled auth_type api_key_prefix email verification session bridge"); err != nil {
 		return err
 	}
 	if value, present := auth["enabled"]; present {
