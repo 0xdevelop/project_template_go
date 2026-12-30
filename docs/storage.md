@@ -26,6 +26,32 @@ storage_cfg:
 - MySQL 需要 8.0 以上。并发较高时设置 `connmaxopen`，并低于数据库自身的上限。
 - 相对路径的 SQLite 文件以程序所在目录为准，macOS 应用包放在用户目录。
 
+## 从旧配置迁移
+
+旧的根配置 `mysql_cfg` 不再读取，只写了它的实例会拒绝启动并提示改法。字段名不变，移到 `storage_mysql` 下即可，数据不用动：
+
+```yaml
+# 旧
+mysql_cfg:
+  dbname: app
+  dbuser: app
+  dbpwd: "…"
+  dbaddress: 127.0.0.1
+  dbport: 3306
+
+# 新
+storage_cfg:
+  primary: mysql
+  storage_mysql:
+    dbname: app
+    dbuser: app
+    dbpwd: "…"
+    dbaddress: 127.0.0.1
+    dbport: 3306
+```
+
+`dbport` 写数字。`dbtimezone` 写 `0`（UTC）或 `1`（上海），缺省为 UTC。
+
 ## 外部数据源
 
 2026-11-03 用户明确：「storage 是程序本身用的，ability 动态处理的那是基于 gtbox_xxx 新建的实体去实例化处理的」「默认有全局，也能支持独立创建」。

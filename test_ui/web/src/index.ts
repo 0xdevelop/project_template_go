@@ -196,7 +196,7 @@ const protocolLabels: Record<Protocol, string> = {
   grpc: "gRPC",
   rest: "REST",
 };
-const authCredentialPlaceholder = "<jwt_or_key_>";
+const authCredentialPlaceholder = "<jwt_or_api_key>";
 const orgIDPlaceholder = "<org_id>";
 
 function generateRequestID(): string {
