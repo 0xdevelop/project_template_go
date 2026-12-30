@@ -10,17 +10,13 @@ import (
 
 	"github.com/0xdevelop/project_template_go/common/resource"
 
-	"github.com/0xdevelop/project_template_go/api/api_auth/api_auth_config"
 	"github.com/0xdevelop/project_template_go/frontend/frontend_config"
-	"github.com/0xdevelop/project_template_go/policy/policy_config"
-
-	"github.com/0xdevelop/project_template_go/api/api_config"
-	"github.com/0xdevelop/project_template_go/api/api_grpc/api_config_grpc"
-	"github.com/0xdevelop/project_template_go/api/api_jsonRPC/api_config_jsonRPC"
-	"github.com/0xdevelop/project_template_go/api/api_mcp/api_config_mcp"
-	"github.com/0xdevelop/project_template_go/api/api_websocket/api_config_websocket"
-	"github.com/0xdevelop/project_template_go/storage/storage_config"
+	"github.com/0xdevelop/xjbBox/xjb_api_services"
 	"github.com/0xdevelop/xjbBox/xjb_log"
+	"github.com/0xdevelop/xjbBox/xjb_orm/xjb_orm_mysql"
+	"github.com/0xdevelop/xjbBox/xjb_orm/xjb_orm_postgres"
+	"github.com/0xdevelop/xjbBox/xjb_redis"
+	"github.com/0xdevelop/xjbBox/xjb_storage"
 	"github.com/goccy/go-json"
 	"github.com/goccy/go-yaml"
 	"github.com/pelletier/go-toml/v2"
@@ -32,6 +28,7 @@ const (
 	ProjectName             = "project_template_go"
 	ProjectVersion          = "v0.0.26"
 	ProjectBundleID         = "com.project_template_go.project_template_go"
+	APIKeyPrefix            = "key_" // 本项目签发的 API key 前缀，发布后不要改，否则已签发的 key 全部失效
 	OnlineUpdateUpstreamURL = "https://github.com/0xdevelop/project_template_go/releases/latest/download/project_template_go_linux_{arch}_release_{version}.zip"
 	apiPortDefault          = 7095
 )
@@ -58,16 +55,15 @@ type OnlineUpdateConfig struct {
 }
 
 type FileConfig struct {
-	ResourceCfg map[string]*resource.Config       `yaml:"resource_cfg" json:"resource_cfg" toml:"resource_cfg"`
-	StorageCfg  *storage_config.StorageConfig     `yaml:"storage_cfg" json:"storage_cfg" toml:"storage_cfg" comment:"存储"`
-	LegacyMysql *storage_config.LegacyMysqlConfig `yaml:"mysql_cfg" json:"mysql_cfg" toml:"mysql_cfg"`
-	ApiCfg      *api_config.ApiConfig             `toml:"api_cfg" yaml:"api_cfg" json:"api_cfg" comment:"API configurations"`
-	FrontendCfg *frontend_config.FrontendConfig   `yaml:"frontend_cfg" json:"frontend_cfg" toml:"frontend_cfg" comment:"前端页面服务配置"`
-	GuiCfg      *GuiConfig                        `yaml:"gui_cfg" json:"gui_cfg" toml:"gui_cfg" comment:"原生窗口。仅 -tags gui 构建生效；缺省或 enabled true 时显示窗口"`
-	TestUICfg   *TestUIConfig                     `yaml:"test_ui_cfg" json:"test_ui_cfg" toml:"test_ui_cfg" comment:"开发测试台"`
-	AuthCfg     *api_auth_config.AuthConfig       `yaml:"auth_cfg" json:"auth_cfg" toml:"auth_cfg" comment:"Auth configurations"`
-	PolicyCfg   *policy_config.PolicyConfig       `yaml:"policy_cfg" json:"policy_cfg" toml:"policy_cfg" comment:"Policy scheduling configurations"`
-	UpdateCfg   *OnlineUpdateConfig               `yaml:"update" json:"update" toml:"update" comment:"在线升级。用命令 update/rollback；不自动升级"`
+	ResourceCfg map[string]*resource.Config             `yaml:"resource_cfg" json:"resource_cfg" toml:"resource_cfg"`
+	StorageCfg  *xjb_storage.XJBStorageConfig           `yaml:"storage_cfg" json:"storage_cfg" toml:"storage_cfg" comment:"存储"`
+	ApiCfg      *xjb_api_services.XJBAPIConfig          `toml:"api_cfg" yaml:"api_cfg" json:"api_cfg" comment:"API configurations"`
+	FrontendCfg *frontend_config.FrontendConfig         `yaml:"frontend_cfg" json:"frontend_cfg" toml:"frontend_cfg" comment:"前端页面服务配置"`
+	GuiCfg      *GuiConfig                              `yaml:"gui_cfg" json:"gui_cfg" toml:"gui_cfg" comment:"原生窗口。仅 -tags gui 构建生效；缺省或 enabled true 时显示窗口"`
+	TestUICfg   *TestUIConfig                           `yaml:"test_ui_cfg" json:"test_ui_cfg" toml:"test_ui_cfg" comment:"开发测试台"`
+	AuthCfg     *xjb_api_services.XJBAPIAuthConfig      `yaml:"auth_cfg" json:"auth_cfg" toml:"auth_cfg" comment:"Auth configurations"`
+	PolicyCfg   *xjb_api_services.XJBAPIAsyncTaskConfig `yaml:"policy_cfg" json:"policy_cfg" toml:"policy_cfg" comment:"Policy scheduling configurations"`
+	UpdateCfg   *OnlineUpdateConfig                     `yaml:"update" json:"update" toml:"update" comment:"在线升级。用命令 update/rollback；不自动升级"`
 }
 
 func buildYAMLCommentMap(cfg interface{}, parentPath string) yaml.CommentMap {
@@ -208,20 +204,16 @@ func LoadConfig(file string) error {
 	if decodeErr != nil {
 		return decodeErr
 	}
-	loadedConfig.StorageCfg, err = storage_config.Apply(loadedConfig.StorageCfg, loadedConfig.LegacyMysql)
-	if err != nil {
-		return err
-	}
 	if err := loadedConfig.FrontendCfg.Validate(); err != nil {
 		return err
 	}
 	if err := loadedConfig.PolicyCfg.Validate(); err != nil {
 		return err
 	}
-	if err := api_auth_config.ValidateVerificationAliases(loadedConfig.AuthCfg); err != nil {
-		return err
+	if loadedConfig.AuthCfg != nil && loadedConfig.AuthCfg.APIKeyPrefix == "" {
+		loadedConfig.AuthCfg.APIKeyPrefix = APIKeyPrefix
 	}
-	if err := api_auth_config.ValidateEmailSelection(loadedConfig.AuthCfg); err != nil {
+	if err := loadedConfig.AuthCfg.Validate(); err != nil {
 		return err
 	}
 	if CurrentApp != nil && loadedConfig.StorageCfg != nil && loadedConfig.StorageCfg.Sqlite != nil {
@@ -234,14 +226,16 @@ func LoadConfig(file string) error {
 			return pathErr
 		}
 		sqlite := loadedConfig.StorageCfg.Sqlite
+		if sqlite.DBFilePath == "" {
+			sqlite.DBFilePath = sqlite.Path
+		}
+		sqlite.Path = ""
 		sqlite.DBFilePath, pathErr = app_path.Resolve(root, sqlite.DBFilePath)
 		if pathErr != nil {
 			return pathErr
 		}
 	}
 	GlobalConfig = loadedConfig
-	api_auth_config.CurrentCfgAuth = loadedConfig.AuthCfg
-	policy_config.CurrentCfgPolicy = loadedConfig.PolicyCfg
 	return nil
 }
 
@@ -291,21 +285,31 @@ func generateDefaultConfig() *FileConfig {
 	// 生成的缺省配置只监听本机；对外部署由运维改成 0.0.0.0，不在代码里兜底。
 	bindLocal := "127.0.0.1"
 	fileCfg := &FileConfig{
-		StorageCfg: storage_config.Default("./data/project_template_go.db"),
-		ApiCfg: &api_config.ApiConfig{
-			APICfgJsonRPC: &api_config_jsonRPC.APIConfigJsonRPC{
+		StorageCfg: &xjb_storage.XJBStorageConfig{
+			Primary: xjb_storage.XJBStorageDBTypeSqlite,
+			Sqlite:  &xjb_storage.XJBStorageConfigSqlite{Enabled: true, Path: "./data/project_template_go.db"},
+			Mysql: &xjb_storage.XJBStorageConfigMysql{XJBORMMysqlConfig: xjb_orm_mysql.XJBORMMysqlConfig{
+				DBName: ProjectName, DBUser: ProjectName, DBHost: bindLocal, DBPort: 3306,
+			}},
+			Postgres: &xjb_storage.XJBStorageConfigPostgres{XJBORMPostgresConfig: xjb_orm_postgres.XJBORMPostgresConfig{
+				DBName: ProjectName, DBUser: ProjectName, DBHost: bindLocal, DBPort: 5432, DBSSLMode: "disable",
+			}},
+			Redis: &xjb_storage.XJBStorageConfigRedis{RedisConfig: xjb_redis.RedisConfig{Addr: "127.0.0.1:6379"}},
+		},
+		ApiCfg: &xjb_api_services.XJBAPIConfig{
+			APICfgJsonRPC: &xjb_api_services.XJBAPIConfigJsonRPC{
 				Enabled:           true,
 				BindAddress:       bindLocal,
 				Port:              apiPortDefault,
 				EncryptionEnabled: false,
 			},
-			APICfgMCP: &api_config_mcp.APIConfigMCP{
+			APICfgMCP: &xjb_api_services.XJBAPIConfigMCP{
 				Enabled:          true,
 				BindAddress:      bindLocal,
 				Port:             apiPortDefault + 1,
-				MCPTransportType: api_config_mcp.MCPTransportTypeStreamableHTTP,
+				MCPTransportType: xjb_api_services.MCPTransportTypeStreamableHTTP,
 			},
-			APICfgWebSocket: &api_config_websocket.APIConfigWebSocket{
+			APICfgWebSocket: &xjb_api_services.XJBAPIConfigWebSocket{
 				Enabled:     true,
 				BindAddress: bindLocal,
 				Port:        apiPortDefault + 3,
@@ -314,7 +318,7 @@ func generateDefaultConfig() *FileConfig {
 					"localhost:*",
 				},
 			},
-			APICfgGRPC: &api_config_grpc.APIConfigGRPC{
+			APICfgGRPC: &xjb_api_services.XJBAPIConfigGRPC{
 				Enabled:     true,
 				BindAddress: bindLocal,
 				Port:        apiPortDefault + 4,
@@ -333,28 +337,29 @@ func generateDefaultConfig() *FileConfig {
 			BindAddress: bindLocal,
 			Port:        apiPortDefault + 2,
 		},
-		PolicyCfg: &policy_config.PolicyConfig{
+		PolicyCfg: &xjb_api_services.XJBAPIAsyncTaskConfig{
 			PolicyDuration:               "10s",
 			WorkersScaller:               1,
 			TaskLifecycleTimeoutEnabled:  false,
 			TaskExecuteRetryLimitEnabled: false,
 		},
-		AuthCfg: &api_auth_config.AuthConfig{
-			Enabled:  &authGateEnabledDefault,
-			AuthType: api_auth_config.AuthTypeJWT,
-			Email: &api_auth_config.EmailConfig{
+		AuthCfg: &xjb_api_services.XJBAPIAuthConfig{
+			Enabled:      &authGateEnabledDefault,
+			AuthType:     xjb_api_services.AuthTypeJWT,
+			APIKeyPrefix: APIKeyPrefix,
+			Email: &xjb_api_services.XJBAPIAuthConfigEmail{
 				Enabled:             &emailEnabledDefault,
-				Provider:            api_auth_config.EmailProviderResend,
+				Provider:            xjb_api_services.EmailProviderResend,
 				ProductName:         ProjectName,
 				VerificationSubject: ProjectName + " verification code",
 			},
-			Verification: &api_auth_config.VerificationConfig{
+			Verification: &xjb_api_services.XJBAPIAuthConfigVerification{
 				CodeTTLSeconds:      10 * 60,
 				MaxAttempts:         5,
 				SendIntervalSeconds: &sendIntervalDefault,
 				HourlySendLimit:     5,
 			},
-			Session: &api_auth_config.SessionConfig{
+			Session: &xjb_api_services.XJBAPIAuthConfigSession{
 				Issuer:                 ProjectName,
 				Audience:               ProjectName,
 				AccessTokenTTLSeconds:  15 * 60,

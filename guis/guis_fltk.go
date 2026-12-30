@@ -13,8 +13,8 @@ import (
 	"github.com/0xdevelop/fltk2go/uikit/menubar"
 	"github.com/0xdevelop/fltk2go/uikit/tray"
 	"github.com/0xdevelop/project_template_go/ability"
-	"github.com/0xdevelop/project_template_go/api/api_executer"
 	"github.com/0xdevelop/project_template_go/resources"
+	"github.com/0xdevelop/xjbBox/xjb_api_services"
 	"github.com/0xdevelop/xjbBox/xjb_log"
 )
 
@@ -28,11 +28,8 @@ func Compiled() bool { return true }
 
 // guiCheckAPI 调用默认注册的 test，协议错误和业务失败都返回 false。
 func guiCheckAPI(ctx context.Context) bool {
-	result, err := api_executer.APIExecuter(ctx, api_executer.ToolsCallMethod, map[string]interface{}{
-		"name":      ability.MethodTest,
-		"arguments": map[string]interface{}{},
-	}, "")
-	return err == nil && result != nil && !result.IsError
+	_, err := xjb_api_services.Call(ctx, ability.MethodTest, nil)
+	return err == nil
 }
 
 // Run 在主线程处理窗口和托盘，退出请求与系统信号共用 ctx 的取消路径。

@@ -6,15 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/0xdevelop/project_template_go/api/api_auth/api_auth_config"
 	"github.com/goccy/go-json"
 	"github.com/goccy/go-yaml"
 	"github.com/pelletier/go-toml/v2"
 )
 
 func TestAuthDeliveryConfigFileContracts(t *testing.T) {
-	prev, prevAuth := GlobalConfig, api_auth_config.CurrentCfgAuth
-	t.Cleanup(func() { GlobalConfig = prev; api_auth_config.CurrentCfgAuth = prevAuth })
+	prev := GlobalConfig
+	t.Cleanup(func() { GlobalConfig = prev })
 	cases := []struct {
 		name    string
 		snippet string
@@ -27,6 +26,8 @@ func TestAuthDeliveryConfigFileContracts(t *testing.T) {
 		{"legacy_email_retains_intent", `{"email":{"provider":"resend","api_key":"fixture-only","from":"sender@example.invalid","product_name":"fixture","verification_subject":"fixture"}}`, true},
 		{"old_interval", `{"verification":{"resend_interval_seconds":60}}`, true},
 		{"equal_aliases", `{"verification":{"send_interval_seconds":60,"resend_interval_seconds":60}}`, true},
+		{"api_key_prefix", `{"api_key_prefix":"shop_"}`, true},
+		{"bad_api_key_prefix", `{"api_key_prefix":"Shop"}`, false},
 		{"conflicting_aliases", `{"verification":{"send_interval_seconds":60,"resend_interval_seconds":61}}`, false},
 		{"vendor_named_block", `{"resend":{"api_key":"test-only"}}`, false},
 		{"misspelled_vendor_block", `{"resen":{}}`, false},
@@ -99,17 +100,17 @@ func TestAuthDeliveryConfigFileContracts(t *testing.T) {
 	}
 }
 func TestOmittedEmailDoesNotInheritPreviousLoadedConfig(t *testing.T) {
-	prev, prevAuth := GlobalConfig, api_auth_config.CurrentCfgAuth
-	t.Cleanup(func() { GlobalConfig = prev; api_auth_config.CurrentCfgAuth = prevAuth })
+	prev := GlobalConfig
+	t.Cleanup(func() { GlobalConfig = prev })
 	root := t.TempDir()
 	one := filepath.Join(root, "one.json")
 	two := filepath.Join(root, "two.json")
 	os.WriteFile(one, []byte(`{"auth_cfg":{"email":{"enabled":true,"provider":"resend","api_key":"fixture-only","from":"sender@example.invalid","product_name":"fixture","verification_subject":"fixture"}}}`), 0600)
 	os.WriteFile(two, []byte(`{"auth_cfg":{}}`), 0600)
-	if LoadConfig(one) != nil || !api_auth_config.EmailDeliveryEnabled() {
+	if LoadConfig(one) != nil || GlobalConfig.AuthCfg.Email == nil {
 		t.Fatal("explicit email configuration not applied")
 	}
-	if LoadConfig(two) != nil || api_auth_config.EmailDeliveryEnabled() {
+	if LoadConfig(two) != nil || GlobalConfig.AuthCfg.Email != nil {
 		t.Fatal("omitted email inherited old send intent")
 	}
 }

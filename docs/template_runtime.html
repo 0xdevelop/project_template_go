@@ -158,7 +158,7 @@
           </div>
           <div class="chip">
             <h3>调度</h3>
-            <p>PolicyServicesStart 按空闲名额派发单次 Worker。</p>
+            <p>SDK 在后台执行异步任务，受理后立即开始。</p>
           </div>
           <div class="chip">
             <h3>容错</h3>
@@ -209,10 +209,10 @@
 
     <section class="step">
       <h3>监听</h3>
-      <p>配置可用之后，先完成 <code>storage.OpenStorage</code> 和 <code>storage.GormAutoMigrate</code>，任一步失败都不启动 API。随后 <code>ApiConfig.Validate</code> 检查每一个已启用的协议。<code>bind_address</code> 为空，或 port 不在 1 到 65535，main 记日志并返回，四个协议都不启动。代码不补 <code>127.0.0.1</code>。</p>
-      <p>校验通过后 <code>StartAPIServices</code> 按段启动。段为 nil，或 <code>Enabled</code> 不为 true，该协议不听。JSON-RPC、MCP、WebSocket、gRPC 各用自己的地址。业务入口都是 <code>tools/call</code> 的 name 和 arguments，结果是 <code>CallToolResult</code>。不为某个 Ability 另开 URL、消息类型或 RPC。</p>
-      <p>JSON-RPC 只有 <code>POST /</code> 进入 <code>APIExecuter</code>。<code>GET /</code> 用 HomeHandler，<code>GET /robots.txt</code> 用 RobotsHandler，其余路径和方法也回 HomeHandler。MCP 用官方 Go SDK，协议版本 2026-07-28。WebSocket 把结果写回当前连接。gRPC 只有一个 <code>APIService.Call</code>。</p>
-      <p><code>APIExecuter</code> 只接受 <code>tools/call</code>，取出 name 和 arguments，非公开方法先走门禁，再调用已注册的 Execute。公开方法不读凭证；受保护方法的 JWT 沿原校验，API key 还须注册项 <code>APIKeyAllowed=true</code>，默认 false 拒绝。同步方法当场执行。注册项 <code>Async</code> 为 true 时只受理并返回 <code>task_id</code>，执行留给调度。</p>
+      <p>配置可用之后，先用 <code>xjb_storage</code> 打开数据库，再给 <code>ability.Models()</code> 建表，任一步失败都不启动 API。随后 <code>xjb_api_services.StartAPIServices</code> 检查每一个已启用的协议。<code>bind_address</code> 为空，或 port 不在 1 到 65535，main 记日志并返回，四个协议都不启动。代码不补 <code>127.0.0.1</code>。</p>
+      <p>协议按配置段启动。段为 nil，或 <code>Enabled</code> 不为 true，该协议不听。JSON-RPC、MCP、WebSocket、gRPC 各用自己的地址。业务入口都是 <code>tools/call</code> 的 name 和 arguments，结果是 <code>CallToolResult</code>。不为某个 Ability 另开 URL、消息类型或 RPC。</p>
+      <p>JSON-RPC 和 MCP 只有 <code>POST /</code> 承载调用，其余请求返回中性空响应。MCP 协议版本 2026-07-28。WebSocket 把结果写回当前连接。gRPC 只有一个 <code>APIService.Call</code>。</p>
+      <p>四种协议进入同一条执行链：先统一处理权限，登录凭证和 API key 分开校验，再执行方法，返回前经过可选的 <code>BeforeReturn</code> 回调。异步方法只受理并返回 <code>task_id</code>，执行留给后台。</p>
       <table>
         <thead>
           <tr><th>监听</th><th class="num">生成缺省</th><th>config_example.yaml</th></tr>
@@ -228,17 +228,16 @@
 
     <section class="step">
       <h3>调度</h3>
-      <p>API 启动之后，main 调用 <code>PolicyServicesStart</code>。它拉起唯一维护循环，并返回停止函数。main 用 defer 在退出时取消循环并等待在途任务。</p>
-      <p>每一轮按 <code>runtime.NumCPU()</code> 乘以 <code>policy_cfg.workers_scaller</code>，再减去正在执行的 Worker 数，得到空闲名额。倍率缺省或不是正数时按 1。生成的缺省配置写 1。</p>
-      <p>每个 Worker 只跑一次 <code>ExecuteNextQueuedTask</code>，结束就释放。没有常驻空转的 Worker。长任务占着原来的名额，直到这次执行结束。认领成功后按任务上的方法名找回同一个注册项，把受理时存下的 arguments 交给 Execute。</p>
-      <p>两轮之间的间隔是 <code>policy_duration</code>。缺省为 10s；解析失败或非正数时回落 10s，并记警告。主库这一轮不可用，就等到下一轮，不在内存里假装有队列。</p>
+      <p>异步任务随 API 一起启停，由 SDK 执行。任务受理后立即唤醒执行，不等轮询。</p>
+      <p>同时执行的上限是 CPU 数乘以 <code>policy_cfg.workers_scaller</code>，倍率缺省按 1。长任务占着自己的名额，直到执行结束。</p>
+      <p><code>policy_duration</code> 是兜底轮询和周期清理的间隔，缺省 10s，写错会在加载配置时报错。任务以主库记录为准，不在内存里假装有队列。</p>
     </section>
 
     <section class="step">
       <h3>容错</h3>
-      <p>重启留下的 <code>running</code>、且不在本进程执行集合里的任务，由 <code>RequeueOrphanedTasks</code> 捞回排队区，再进入同一个 Execute。</p>
-      <p>整体超时开关 <code>task_lifecycle_timeout_enabled</code> 为 true 时，<code>ExpireTimedOutTasks</code> 处理超时任务。生成缺省是 false。同一类维护上一轮没结束，<code>runOnceAsync</code> 不重复派发。验证码清理走另一条，彼此不阻塞。</p>
-      <p><code>task.cancel</code> 只允许取消本用户的排队中任务，原子写入 <code>done/cancelled</code>；执行中、已结束或非属主均拒绝。停机时调度循环的 context 被取消，在途 Worker 结束后进程才继续往下收。</p>
+      <p>进程中断时没有执行完的任务，下次启动会自动重新排队执行，所以异步方法必须可以重复执行。结果已经产生但没有写完的任务不会重跑。</p>
+      <p>整体超时由 <code>task_lifecycle_timeout_enabled</code> 控制，缺省关闭。过期验证码随周期清理删除。</p>
+      <p><code>task.cancel</code> 只允许取消本用户的排队中任务，原子写入 <code>done/cancelled</code>；执行中、已结束或非属主均拒绝。停机时先等在途任务 5 秒，之后通知它们取消，未完成的下次启动继续。</p>
     </section>
   </div>
 </dialog>
@@ -270,8 +269,8 @@
     <section class="step">
       <h3>原生窗口 · 可选桌面构建</h3>
       <p>带 <code>gui</code> 标签的构建默认显示窗口并尝试创建系统托盘。设置 <code>gui_cfg.enabled: false</code> 可同时关闭两者。点击托盘可恢复窗口。托盘不可用时，macOS 可从 Dock 恢复，其他平台保留窗口供系统最小化。</p>
-      <p>main 处理完 frontend 的启动结果后，无桌面构建等待退出信号，桌面构建在主线程处理窗口事件。关窗后服务继续运行。真正退出时由 main 依次关闭 frontend、停止 API、停止 Policy 并等待在途任务、关闭 storage。调试台随进程结束。</p>
-      <p>窗口操作留在本地。业务调用沿用已注册的 Ability 和 <code>api_executer.APIExecuter</code>。进程内调用同样使用 <code>tools/call</code>、<code>name</code> 和 <code>arguments</code>，并检查返回的 <code>isError</code>。</p>
+      <p>main 处理完 frontend 的启动结果后，无桌面构建等待退出信号，桌面构建在主线程处理窗口事件。关窗后服务继续运行。真正退出时由 main 依次关闭 frontend、停止 API 并等待在途任务、关闭数据库。调试台随进程结束。</p>
+      <p>窗口操作留在本地。业务调用用 <code>xjb_api_services.Call</code>，鉴权和执行与走协议时相同。</p>
     </section>
   </div>
 </dialog>

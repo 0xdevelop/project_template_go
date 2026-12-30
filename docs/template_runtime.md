@@ -35,38 +35,28 @@ macOS 应用包各模式都用 `~/Library/Application Support/<项目名>/conf/c
 
 ### 监听
 
-配置可用之后，先完成 `storage.OpenStorage` 和 `storage.GormAutoMigrate`。
+配置可用之后，先用 `xjb_storage` 打开数据库，再给 `ability.Models()` 建表。
 任一步失败都不启动 API。
-随后 `ApiConfig.Validate`
-检查每一个已启用的协议。
+随后 `xjb_api_services.StartAPIServices` 检查每一个已启用的协议。
 `bind_address` 为空，或 port 不在 1 到 65535，
 main 记日志并返回，四个协议都不启动。
 代码不补 `127.0.0.1`。
 
-校验通过后 `StartAPIServices` 按段启动。
 段为 nil，或 `Enabled` 不为 true，该协议不听。
 JSON-RPC、MCP、WebSocket、gRPC 各用自己的地址。
 业务入口都是 `tools/call` 的 name 和 arguments，
 结果是 `CallToolResult`。
 不为某个 Ability 另开 URL、消息类型或 RPC。
 
-JSON-RPC 只有 `POST /` 进入 `APIExecuter`。
-`GET /` 用 HomeHandler，
-`GET /robots.txt` 用 RobotsHandler，
-其余路径和方法也回 HomeHandler。
-MCP 用官方 Go SDK，协议版本 2026-07-28。
+JSON-RPC 和 MCP 只有 `POST /` 承载调用，其余请求返回中性空响应。
+MCP 协议版本 2026-07-28。
 WebSocket 把结果写回当前连接。
 gRPC 只有一个 `APIService.Call`。
 
-`APIExecuter` 只接受 `tools/call`，
-取出 name 和 arguments，
-非公开方法先走门禁，
-再调用已注册的 Execute。
-公开方法不读凭证；受保护方法的 JWT 沿原校验，
-API key 还须注册项 `APIKeyAllowed=true`，默认 false 拒绝。
-同步方法当场执行。
-注册项 `Async` 为 true 时只受理并返回 `task_id`，
-执行留给调度。
+四种协议进入同一条执行链：先统一处理权限，
+登录凭证和 API key 分开校验，再执行方法，
+返回前经过可选的 `BeforeReturn` 回调。
+异步方法只受理并返回 `task_id`，执行留给后台。
 
 | 监听 | 生成缺省 | config_example.yaml |
 | --- | ---: | --- |
@@ -77,45 +67,29 @@ API key 还须注册项 `APIKeyAllowed=true`，默认 false 拒绝。
 
 ### 调度
 
-API 启动之后，main 调用 `PolicyServicesStart`。
-它拉起唯一维护循环，并返回停止函数。
-main 用 defer 在退出时取消循环并等待在途任务。
+异步任务随 API 一起启停，由 SDK 执行。
+任务受理后立即唤醒执行，不等轮询。
 
-每一轮按 `runtime.NumCPU()`
-乘以 `policy_cfg.workers_scaller`，
-再减去正在执行的 Worker 数，得到空闲名额。
-倍率缺省或不是正数时按 1。
-生成的缺省配置写 1。
+同时执行的上限是 CPU 数乘以 `policy_cfg.workers_scaller`，
+倍率缺省按 1。长任务占着自己的名额，直到执行结束。
 
-每个 Worker 只跑一次 `ExecuteNextQueuedTask`，
-结束就释放。没有常驻空转的 Worker。
-长任务占着原来的名额，直到这次执行结束。
-认领成功后按任务上的方法名找回同一个注册项，
-把受理时存下的 arguments 交给 Execute。
-
-两轮之间的间隔是 `policy_duration`。
-缺省为 10s；解析失败或非正数时回落 10s，并记警告。
-主库这一轮不可用，就等到下一轮，
-不在内存里假装有队列。
+`policy_duration` 是兜底轮询和周期清理的间隔，
+缺省 10s，写错会在加载配置时报错。
+任务以主库记录为准，不在内存里假装有队列。
 
 ### 容错
 
-重启留下的 `running`、
-且不在本进程执行集合里的任务，
-由 `RequeueOrphanedTasks` 捞回排队区，
-再进入同一个 Execute。
+进程中断时没有执行完的任务，下次启动会自动重新排队执行，
+所以异步方法必须可以重复执行。
+结果已经产生但没有写完的任务不会重跑。
 
-整体超时开关 `task_lifecycle_timeout_enabled` 为 true 时，
-`ExpireTimedOutTasks` 处理超时任务。
-生成缺省是 false。
-同一类维护上一轮没结束，
-`runOnceAsync` 不重复派发。
-验证码清理走另一条，彼此不阻塞。
+整体超时由 `task_lifecycle_timeout_enabled` 控制，缺省关闭。
+过期验证码随周期清理删除。
 
 `task.cancel` 只允许取消本用户的排队中任务，
 原子写入 `done/cancelled`；执行中、已结束或非属主均拒绝。
-停机时调度循环的 context 被取消，
-在途 Worker 结束后进程才继续往下收。
+停机时先等在途任务 5 秒，之后通知它们取消，
+未完成的下次启动继续。
 
 ## 调用方
 
@@ -177,9 +151,8 @@ debug、test、release 都会调用 `FrontendServicesStart`。
 main 处理完 frontend 的启动结果后，无桌面构建等待退出信号，桌面构建在主线程处理窗口事件。
 窗口和系统托盘共用 fltk2go 事件循环。关窗后已启动的服务、调度和存储继续工作，可从托盘恢复窗口。
 托盘不可用时，macOS 通过 Dock 恢复，其他平台保留窗口供系统最小化。
-真正退出时由 main 依次关闭 frontend、停止 API、停止 Policy 并等待在途任务、关闭 storage。
+真正退出时由 main 依次关闭 frontend、停止 API 并等待在途任务、关闭数据库。
 调试台随进程结束。
 
-窗口操作留在本地。调用业务时，沿用已注册的 Ability 和 `api_executer.APIExecuter`。
-进程内调用同样使用 `tools/call`、`name` 和 `arguments`，并检查返回的 `isError`。
+窗口操作留在本地。调用业务用 `xjb_api_services.Call`，鉴权和执行与走协议时相同。
 详见[桌面构建与运行](desktop.md)。

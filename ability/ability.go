@@ -1,39 +1,32 @@
-// Package ability ability/ability.go
+// Package ability 是业务方法的唯一装配入口。父包带子包：每个业务子包提供自己的 APIMethods，由直属父包汇总。
 package ability
 
 import (
 	"context"
-	"github.com/0xdevelop/project_template_go/ability/ability_resource"
+	"slices"
 
-	"github.com/0xdevelop/project_template_go/ability/ability_task"
-	"github.com/0xdevelop/project_template_go/ability/ability_user/ability_user_profile"
-	"github.com/0xdevelop/project_template_go/api/api_auth"
-	"github.com/0xdevelop/project_template_go/api/api_supported_methods"
+	"github.com/0xdevelop/project_template_go/ability/ability_resource"
+	"github.com/0xdevelop/xjbBox/xjb_api_services"
 )
 
 const MethodTest = "test"
 
-func Test(context.Context, interface{}) (interface{}, error) {
-	return "this is test method, request is success", nil
+// APIMethods 返回本项目的全部业务方法。新增业务子包时在这里加一行。
+// 怎么写一个方法、怎么选准入方式，见 ability_example_test.go。
+func APIMethods() []xjb_api_services.XJBAPIMethod {
+	return slices.Concat(
+		[]xjb_api_services.XJBAPIMethod{
+			xjb_api_services.PublicMethod(MethodTest, "检查 API 调用链是否可用", test),
+		},
+		ability_resource.APIMethods(),
+	)
 }
 
-func LoadAbilityAPIMethods() {
-	api_supported_methods.SupportedMethodsSetup()
-	api_supported_methods.AddMethod(
-		&api_supported_methods.SupportedMethod{
-			Name:        MethodTest,
-			Description: "检查统一 API 调用链是否可用",
-			Public:      true,
-			InputSchema: map[string]interface{}{
-				"type":                 "object",
-				"additionalProperties": false,
-			},
-			Execute: Test,
-		})
-	api_auth.LoadAPIMethods()
-	// user_profile 调用父包 ability_user 的数据方法，父包带子包装配会成 import 环
-	//（user → profile → user），故作为契约明记的唯一例外由顶层装配。
-	ability_user_profile.LoadAPIMethods()
-	ability_task.LoadAPIMethods()
-	ability_resource.LoadAPIMethods()
+// Models 返回本项目的业务表，启动时自动建表。账户和任务表由 SDK 管理，不要写在这里。
+func Models() []interface{} {
+	return nil
+}
+
+func test(context.Context, struct{}) (string, error) {
+	return "this is test method, request is success", nil
 }

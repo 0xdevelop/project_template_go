@@ -1,5 +1,5 @@
-storage_cfg: # 存储。enabled 为 true 的引擎会打开，可以同时开多个
-  primary: "sqlite" # 主关系库；多个关系库时必须显式指定
+storage_cfg: # 存储。enabled 为 true 的会同时打开
+  primary: "sqlite" # 主库：sqlite、mysql 或 postgresql。换库只改这里，被指定的会自动启用
   storage_sqlite:
     enabled: true
     path: "./data/project_template_go.db"
@@ -56,8 +56,9 @@ frontend_cfg: # 前端页面服务配置
   port: 13006
 gui_cfg: # 原生窗口。仅 -tags gui 构建生效
   enabled: true
-policy_cfg: # Policy scheduling configurations
-  policy_duration: "10s" # 定期轮询事项执行完一次到下一次的间隔，Go duration 字符串
+policy_cfg: # 异步任务
+  dispatch_enabled: true # 是否在本实例执行任务；多个实例共用一个库时只能有一个为 true
+  policy_duration: "10s" # 兜底轮询和周期清理的间隔；新任务受理后立即执行，不等它
   workers_scaller: 5 # 最大异步并发 = CPU 数量 × 倍率
   task_lifecycle_timeout_enabled: false # 是否启用任务整体生命周期超时；必须是 true/false。false 时忽略下面的 seconds，不设默认三天
   task_lifecycle_timeout_seconds: 3600 # 整体超时（秒），从 Accept/created_at 起算；仅在上一开关为 true 时生效，且必须为正整数（0 或负数会被配置校验拒绝）。此处只是示例值，不是默认期限
@@ -65,7 +66,7 @@ policy_cfg: # Policy scheduling configurations
   task_execute_retry_limit_count: 0 # 首次执行之外允许的重试次数；0 表示不重试，不是无限。仅在上一开关为 true 时生效
 auth_cfg: # Auth configurations
   enabled: true # 统一准入门禁开关；缺省 true；false=门禁放行不提供身份，依赖身份的方法不可用
-  auth_type: "jwt" # 鉴权类型；缺省与当前唯一支持值均为 jwt
+  auth_type: "jwt" # jwt：本地账户和 API key；bridge：外部 IdP 令牌，见 config_local_auth_bridge.yaml
   email:
     enabled: false # 仅控制邮件；真实验证码始终写服务 INFO 日志
     provider: "resend" # 供应商值，不是能力配置键

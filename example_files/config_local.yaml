@@ -1,4 +1,5 @@
-storage_cfg: # 存储。enabled 为 true 的引擎会打开，可以同时开多个
+storage_cfg: # 存储。enabled 为 true 的会同时打开
+  primary: "sqlite" # 换库只改这里：sqlite、mysql 或 postgresql
   storage_sqlite:
     enabled: true
     path: "./data/project_template_go.db"

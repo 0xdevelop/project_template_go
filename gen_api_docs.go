@@ -1,8 +1,7 @@
 //go:build ignore
 
-// gen_api_docs.go 是 build-tag 隔离的文档生成器（与 tools.go 同款隔离方式，不属于任何包、
-// 不进任何构建），只由根目录 gen_api_docs.sh 经 `go run gen_api_docs.go [version|--check]` 调用。
-// 它从 api_supported_methods 方法注册表生成对外文档 docs/api_methods.md；生成物禁止手改。
+// gen_api_docs.go 是 build-tag 隔离的文档生成器（不属于任何包、不进任何构建），只由根目录 gen_api_docs.sh 经 `go run gen_api_docs.go [version|--check]` 调用。
+// 它从 SDK 内置方法和本项目方法生成对外文档 docs/api_methods.md；生成物禁止手改。
 package main
 
 import (
@@ -13,10 +12,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/0xdevelop/project_template_go/ability"
-	"github.com/0xdevelop/project_template_go/api/api_error_code"
-	"github.com/0xdevelop/project_template_go/api/api_supported_methods"
+	"github.com/0xdevelop/project_template_go/api"
 	"github.com/0xdevelop/project_template_go/config"
+	"github.com/0xdevelop/xjbBox/xjb_api_services"
 )
 
 const methodsDocPath = "docs/api_methods.md"
@@ -28,8 +26,7 @@ func main() {
 		version = os.Args[1]
 	}
 
-	ability.LoadAbilityAPIMethods()
-	methods := api_supported_methods.Methods()
+	methods := xjb_api_services.Methods(api.Options(nil, nil))
 	if len(methods) == 0 {
 		fail("method registry is empty")
 	}
@@ -56,18 +53,14 @@ func fail(message string) {
 type docSection struct {
 	title        string
 	fixedBody    string
-	singleMethod *api_supported_methods.SupportedMethod
-	methods      []api_supported_methods.SupportedMethod
+	singleMethod *xjb_api_services.XJBAPIMethod
+	methods      []xjb_api_services.XJBAPIMethod
 }
 
-func writeMethodsDoc(methods []api_supported_methods.SupportedMethod, version string, check bool) error {
-	errorCodeTable, err := renderErrorCodeTable()
-	if err != nil {
-		return err
-	}
+func writeMethodsDoc(methods []xjb_api_services.XJBAPIMethod, version string, check bool) error {
 	sections := []*docSection{
 		{title: "统一调用方式", fixedBody: unifiedCallBody},
-		{title: "业务错误码", fixedBody: errorCodeTable},
+		{title: "业务错误码", fixedBody: renderErrorCodeTable()},
 	}
 	// 方法按名字前缀归组（auth.* → Auth）；无点方法（test）独立成节。分组顺序 = 注册表首次出现顺序。
 	groupsByTitle := map[string]*docSection{}
@@ -99,13 +92,13 @@ func writeMethodsDoc(methods []api_supported_methods.SupportedMethod, version st
 		fmt.Fprintf(&doc, "\n# %d. %s\n", sectionIndex+1, section.title)
 		doc.WriteString(section.fixedBody)
 		if section.singleMethod != nil {
-			if err = renderMethodBody(&doc, section.singleMethod); err != nil {
+			if err := renderMethodBody(&doc, section.singleMethod); err != nil {
 				return err
 			}
 		}
 		for methodIndex, method := range section.methods {
 			fmt.Fprintf(&doc, "\n## %d.%d. %s\n", sectionIndex+1, methodIndex+1, method.Name)
-			if err = renderMethodBody(&doc, &method); err != nil {
+			if err := renderMethodBody(&doc, &method); err != nil {
 				return err
 			}
 		}
@@ -123,13 +116,14 @@ func writeMethodsDoc(methods []api_supported_methods.SupportedMethod, version st
 	return os.WriteFile(methodsDocPath, []byte(doc.String()), 0644)
 }
 
-func renderMethodBody(doc *strings.Builder, method *api_supported_methods.SupportedMethod) error {
-	if method.Public {
-		doc.WriteString("\n准入：公开，不鉴权，不读取 JWT 或 `APIKeyAllowed`。\n")
-	} else if method.APIKeyAllowed {
-		doc.WriteString("\n准入：受保护；本地账户形态支持 JWT 和 API key，分别校验。\n")
-	} else {
-		doc.WriteString("\n准入：受保护；本地账户形态支持 JWT，拒绝 API key。\n")
+func renderMethodBody(doc *strings.Builder, method *xjb_api_services.XJBAPIMethod) error {
+	switch method.Access {
+	case xjb_api_services.XJBAPIMethodAccessPublic:
+		doc.WriteString("\n准入：公开，无需凭证。\n")
+	case xjb_api_services.XJBAPIMethodAccessAPIKey:
+		doc.WriteString("\n准入：登录凭证或 API key。\n")
+	default:
+		doc.WriteString("\n准入：登录凭证，不接受 API key。\n")
 	}
 	if method.Description != "" {
 		doc.WriteString("\n")
@@ -156,18 +150,22 @@ func renderMethodBody(doc *strings.Builder, method *api_supported_methods.Suppor
 
 // renderArgumentsExample 从 InputSchema 生成 arguments 传参举例：只展开必填字段
 // （enum 取首值、date-time 给样例、其余用 <字段名> 占位），可选字段单独列名。
-func renderArgumentsExample(doc *strings.Builder, method *api_supported_methods.SupportedMethod) error {
+func renderArgumentsExample(doc *strings.Builder, method *xjb_api_services.XJBAPIMethod) error {
 	properties, ok := method.InputSchema["properties"].(map[string]interface{})
 	if !ok || len(properties) == 0 {
 		return nil
 	}
 	var required []string
-	if rawRequired, exists := method.InputSchema["required"]; exists {
-		typedRequired, typedOK := rawRequired.([]string)
-		if !typedOK {
-			return fmt.Errorf("malformed required list in InputSchema of %s", method.Name)
+	switch names := method.InputSchema["required"].(type) {
+	case nil:
+	case []string:
+		required = names
+	case []interface{}:
+		for _, name := range names {
+			required = append(required, fmt.Sprint(name))
 		}
-		required = typedRequired
+	default:
+		return fmt.Errorf("malformed required list in InputSchema of %s", method.Name)
 	}
 	example := map[string]interface{}{}
 	for _, name := range required {
@@ -215,30 +213,20 @@ func examplePlaceholder(name string, rawPropertySchema interface{}) interface{} 
 	return "<" + name + ">"
 }
 
-func renderErrorCodeTable() (string, error) {
+func renderErrorCodeTable() string {
 	var table strings.Builder
 	table.WriteString(`
 | error_code | error_msg |
 | ---------- | --------- |
 | 0 | 成功 |
 `)
-	for _, definedError := range []error{
-		api_error_code.ErrMethodNotFound,
-		api_error_code.ErrMethodNotSupported,
-		api_error_code.ErrInvalidArguments,
-		api_error_code.ErrPermissionDenied,
-		api_error_code.ErrVerifyCodeDeliveryFailed,
-	} {
-		businessError, ok := api_error_code.As(definedError)
-		if !ok {
-			return "", fmt.Errorf("business error is not an api_error_code.Error: %v", definedError)
-		}
+	for _, businessError := range xjb_api_services.CommonErrors() {
 		fmt.Fprintf(&table, "| %d | %s |\n", businessError.Code, businessError.Message)
 	}
-	return table.String(), nil
+	return table.String()
 }
 
-const unifiedCallBody = `
+var unifiedCallBody = `
 所有方法经同一入口调用，JSON-RPC over HTTP、MCP、WebSocket、gRPC 只是外壳不同，
 运输同一份请求和同一份结果。业务方法由 ` + "`params.name`" + ` 选择，业务入参放在
 ` + "`params.arguments`" + `：
@@ -264,15 +252,15 @@ const unifiedCallBody = `
 200，` + "`isError=true`" + `，` + "`content[0].text`" + ` 为
 ` + "`{\"error_code\":...,\"error_msg\":\"...\"}`" + `。
 
-**凭证怎么带**：除 Public 方法（` + "`test`" + `、验证码、注册、登录、refresh）外，每个方法都经统一
-准入门禁。HTTP 使用 ` + "`Authorization: Bearer <凭证>`" + ` 头，gRPC 使用 ` + "`authorization`" + ` metadata，
-WebSocket 可在握手请求头中携带。一次调用只带一种凭证。` + "`auth_type`" + ` 一次只开一种。
-` + "`jwt`" + ` 时，` + "`key_`" + ` 前缀单独校验 API key（sha256 查库、对上用户、未吊销，不是 JWT 校验），其余校验自签 JWT 与未撤销 session；两边通过后才加载同一个 DB 用户。身份是 UserID，` + "`api_key_id`" + ` 只是 key 行句柄。
-JWT 可调用全部受保护方法；API key 还须注册项显式设置 ` + "`APIKeyAllowed: true`" + `，默认 false 拒绝。Public 方法完全跳过鉴权，也不读取该字段。此字段由后端注册设置，不是调用参数。
-` + "`bridge`" + ` 时校验外部 IdP 令牌（本地公钥验签），身份是 claims，没有本地用户行；不接受本地 API key，也没有拿外部系统的 api key 在本地当凭证的入口。
-JSON-RPC、WebSocket、gRPC 也可显式使用兼容字段 ` + "`arguments.jwt_token`" + `（优先于头，门禁验证后移除，业务方法不可见；字段名不表示 API key 走 JWT 校验）。
-浏览器原生 WebSocket 无法自行设置 Authorization 头，使用该兼容字段。
-MCP 凭证使用 HTTP 头，` + "`tools/list`" + ` 只暴露业务入参，不含 ` + "`jwt_token`" + `。
+**凭证怎么带**：公开方法不需要凭证。其他方法在 HTTP 请求头带 ` + "`Authorization: Bearer <凭证>`" + `，
+gRPC 用 ` + "`authorization`" + ` metadata，WebSocket 在握手请求头中携带。一次调用只带一种凭证。
+
+- 登录后拿到的 ` + "`jwt_token`" + ` 可以调用全部方法。
+- 以 ` + "`" + config.APIKeyPrefix + "`" + ` 开头的 API key 供第三方程序使用，只能调用标明接受 API key 的方法。
+  登录后用 ` + "`auth.api_key.issue`" + ` 签发，明文只返回一次。
+
+浏览器原生 WebSocket 不能设置请求头，JSON-RPC、WebSocket、gRPC 也可以把凭证放在 ` + "`arguments.jwt_token`" + `，优先于请求头。
+MCP 的 ` + "`tools/list`" + ` 只列出当前凭证能调用的方法。
 
 **方法节怎么读**：每个方法节给出方法语义、` + "`arguments`" + ` **传参举例**（必填字段的
 实际请求形态，占位值按真实值替换）与 ` + "`arguments`" + ` **JSON Schema**（机器可校验的
