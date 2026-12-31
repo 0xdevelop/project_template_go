@@ -30,6 +30,25 @@ PostgreSQL 写在 `postgresql_cfg`，Redis 写在 `redis_cfg`，完整示例见 
 - MySQL 需要 8.0 以上。并发较高时设置 `connmaxopen`，并低于数据库自身的上限。
 - 相对路径的 SQLite 文件以程序所在目录为准，macOS 应用包放在用户目录。
 
+## 功能域各用自己的实例
+
+默认的 `Instance()` 给程序自身和 API 服务用。某个功能域需要隔离时，另建一个实例，同名表不会冲突，关闭或换库也只影响自己：
+
+```go
+mysqlCfg := *config.GlobalConfig.MysqlCfg // 复制一份再改，不影响其他使用者
+mysqlCfg.DBName = "order"
+orderStorage, err := xjb_storage.New(xjb_storage.XJBStorageDBTypeMysql, xjb_storage.XJBStorageConfig{Mysql: &mysqlCfg})
+if err != nil {
+	return err
+}
+defer orderStorage.Close()
+```
+
+- 数量不限，同一种数据库可以开多个，也可以混用不同数据库。连接参数差别较大时，在 `FileConfig` 里再加一份同类型的配置，例如 `order_mysql_cfg`。
+- 实例在程序启动时建好、退出时关闭，不要每次调用都新建。
+- 该功能域的表用自己的 `DB(ctx)` 执行 `AutoMigrate`，不加进 `ability.Models()`。
+- 共用一个 Redis 时用 `prefix` 区分。同一个 SQLite 文件只开一个实例。
+
 ## 外部数据源
 
 2026-11-03 用户明确：「storage 是程序本身用的，ability 动态处理的那是基于 gtbox_xxx 新建的实体去实例化处理的」「默认有全局，也能支持独立创建」。
