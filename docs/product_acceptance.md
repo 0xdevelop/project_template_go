@@ -33,11 +33,10 @@
 
 ### 失败恢复
 
-- 有明确的未分配运行器注解、所有异常作业均未获得机器且运行仍停在原失败轮次时，[Requeue](../.github/workflows/requeue.yml) 只重排原运行的失败项。含首次最多三次。容量提示、真实构建失败、混合失败、人工取消或提交已过期均不自动重排。网络问题核实后可在原运行使用 **Re-run failed jobs**。需要修改代码时保留已提交的版本号，修复后发下一版。
-- `Requeue` 标题显示上游工作流、运行编号、尝试次数和结论。看到“检查是否重排”时仍需查执行记录。无需重排、达到上限、仓库或触发类型不符时，标题直接说明。
+- 没有分配到 runner 造成的失败会自动单独重跑，并在官方与自建 runner 之间切换，见 [runner 的选择](runner.md)。真实构建失败不自动重跑：网络问题核实后可在原运行使用 **Re-run failed jobs**；需要修改代码时保留已提交的版本号，修复后发下一版。
 - 有权限者可在 `main` 手动运行 `Release_Build`。缺失触发时用 `full`。诊断用 `prebuild`、`release`、`test` 或 `verify`，分别做预检、单模式打包或双模式验包，均不发布。
 - 已公开且 GitHub Latest 正确，但 Git 别名落后时，用 `latest` 按已发布的标签重新下载校验并补别名。`cleanup` 仅恢复清理。缺少本流程脚本与清单的历史标签会在准备阶段停止，保留原状。两种恢复都不升版。
-- 本地离线回归运行 `bash scripts/test_release.sh` 和 `python3 scripts/test_release_cleanup.py`。模拟仓库、发布接口和队列用于验证失败边界，正式验收仍需使用真实发布资产。
+- 本地离线回归运行 `bash scripts/test_release.sh`、`python3 scripts/test_release_cleanup.py` 和 `python3 .github/scripts/test_requeue.py`。模拟仓库、发布接口和队列用于验证失败边界，正式验收仍需使用真实发布资产。
 
 ## 3. 测试过程文档
 

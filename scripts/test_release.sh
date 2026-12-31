@@ -13,7 +13,6 @@ git init -q -b main "$work/main"
 mkdir -p "$work/main"/{scripts,config,docs,.github/scripts}
 cp git_tag.sh "$work/main/"
 cp scripts/package_release.sh scripts/release_cleanup.sh "$work/main/scripts/"
-cp .github/scripts/requeue.sh "$work/main/.github/scripts/"
 cp .github/release.sh "$work/"
 printf '#!/bin/bash\nexit 0\n' > "$work/sleep"
 cat > "$work/gh" <<'MOCK'
@@ -314,28 +313,6 @@ for step in 'Prepare full' 'Upload and verify draft assets'; do
 done
 [[ $(git --git-dir="$work/origin" rev-parse latest) == "$GITHUB_SHA" ]] || exit 1
 echo 'PASS 三入口、草稿归属、运行状态、删除前回读、失败补跑及重复清理'
-
-export RUN_ID=42 RUN_ATTEMPT=1
-echo '{"jobs":[{"conclusion":"success","runner_id":2},{"conclusion":"cancelled","check_run_url":"mock/check-runs/11"}]}' > "$work/jobs"
-echo '{"status":"completed","run_attempt":1,"conclusion":"failure","head_branch":"main","head_sha":"'"$GITHUB_SHA"'"}' > "$work/run"
-echo '[{"annotation_level":"notice","message":"Due to capacity constraints"}]' > "$work/notes"
-bash .github/scripts/requeue.sh
-echo '[{"annotation_level":"failure","message":"The job was not acquired by Runner of type hosted even after multiple attempts"}]' > "$work/notes"
-RUN_ATTEMPT=2 bash .github/scripts/requeue.sh
-RUN_ATTEMPT=3 bash .github/scripts/requeue.sh
-jq '.conclusion="cancelled"' "$work/run" > "$work/next"; mv "$work/next" "$work/run"
-bash .github/scripts/requeue.sh
-jq '.conclusion="failure"' "$work/run" > "$work/next"; mv "$work/next" "$work/run"
-cp "$work/run" "$work/current"
-jq '.head_sha="older"' "$work/current" > "$work/run"
-bash .github/scripts/requeue.sh
-mv "$work/current" "$work/run"
-[[ ! -f "$work/reruns" ]] || exit 1
-bash .github/scripts/requeue.sh
-jq '.jobs += [{conclusion:"failure",runner_id:4}]' "$work/jobs" > "$work/next"; mv "$work/next" "$work/jobs"
-bash .github/scripts/requeue.sh
-[[ $(wc -l < "$work/reruns") -eq 1 ]] || exit 1
-echo 'PASS 仅确证未分配 runner 时重排原失败项，跳过容量提示、过期、达上限、取消和混合失败'
 
 # 本地 latest 仍为 .21。远端成功 .24 后的 .25 失败留号，.26 只列普通提交。
 before=$(git ls-remote --tags origin)
