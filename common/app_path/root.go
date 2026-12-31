@@ -1,4 +1,4 @@
-// Package app_path resolves owned resource paths without changing cwd or environment.
+// Package app_path 按程序所在位置解析数据和资源路径，不改变当前目录和环境变量。
 package app_path
 
 import (

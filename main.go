@@ -1,4 +1,3 @@
-// Package project_template_go /main.go
 package main
 
 import (

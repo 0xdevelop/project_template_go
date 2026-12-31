@@ -5,9 +5,7 @@ import (
 	"github.com/0xdevelop/xjbBox/xjb_storage"
 )
 
-// StorageConfig 返回程序自身存储的配置，启动时传给 xjb_storage：storage_cfg 选库，连接参数取各数据库的公共配置。
-// storage_cfg 里另写了 storage_xxx 的，以那一份为准。
-// 什么都没选而公共配置只有一个关系库时，就用那个库。
+// StorageConfig 返回启动时传给 xjb_storage 的配置。选库规则见 docs/storage.md。
 func (cfg *FileConfig) StorageConfig() xjb_storage.XJBStorageConfig {
 	var storage xjb_storage.XJBStorageConfig
 	if cfg.StorageCfg != nil {
@@ -39,8 +37,7 @@ func (cfg *FileConfig) StorageConfig() xjb_storage.XJBStorageConfig {
 	return storage
 }
 
-// mergeDatabaseAliases 把公共配置里的别名并进 SDK 字段，业务拿到后可以直接传给 xjb_orm_xxx.New 和 xjb_redis.New。
-// 两处都写了的保持原样，由 SDK 打开时报冲突。
+// mergeDatabaseAliases 把别名键的值填进 SDK 字段，加载配置后调用一次。
 func (cfg *FileConfig) mergeDatabaseAliases() {
 	merge := func(alias, target *string) {
 		if *target == "" {

@@ -7,9 +7,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// 内部文件先核验已打开的句柄，再允许截断或续写。
+// openStateFile 打开内部暂存文件，软链接、多重硬链接和非普通文件返回错误。
 func openStateFile(name string, flags int) (*os.File, error) {
-	// 追加句柄也需要读取文件属性以核对硬链接数。
 	if flags&os.O_WRONLY != 0 {
 		flags = flags&^os.O_WRONLY | os.O_RDWR
 	}

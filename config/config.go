@@ -74,7 +74,6 @@ func buildYAMLCommentMap(cfg interface{}, parentPath string) yaml.CommentMap {
 	commentMap := yaml.CommentMap{}
 	val := reflect.ValueOf(cfg)
 
-	// 处理指针类型
 	if val.Kind() == reflect.Ptr {
 		if val.IsNil() {
 			if parentPath != "" { // 只处理嵌套的nil指针
@@ -98,7 +97,6 @@ func buildYAMLCommentMap(cfg interface{}, parentPath string) yaml.CommentMap {
 			continue
 		}
 
-		// 解析yaml tag
 		yamlTag := field.Tag.Get("yaml")
 		if yamlTag == "-" {
 			continue
@@ -109,7 +107,6 @@ func buildYAMLCommentMap(cfg interface{}, parentPath string) yaml.CommentMap {
 			yamlTag = yamlTag[:commaIdx]
 		}
 
-		// 修复路径：确保以$开头
 		currentPath := parentPath
 		if currentPath == "" {
 			currentPath = "$." + yamlTag // 根路径
@@ -117,7 +114,6 @@ func buildYAMLCommentMap(cfg interface{}, parentPath string) yaml.CommentMap {
 			currentPath += "." + yamlTag // 嵌套路径
 		}
 
-		// 处理注释
 		if comment, ok := field.Tag.Lookup("comment"); ok && comment != "" {
 			commentLines := strings.Split(comment, "\n")
 			comments := make([]string, 0, len(commentLines))
@@ -134,7 +130,6 @@ func buildYAMLCommentMap(cfg interface{}, parentPath string) yaml.CommentMap {
 			}
 		}
 
-		// 递归处理嵌套字段
 		fieldVal := val.Field(i)
 		if !fieldVal.CanInterface() {
 			continue
@@ -178,7 +173,6 @@ func buildYAMLCommentMap(cfg interface{}, parentPath string) yaml.CommentMap {
 }
 
 func LoadConfig(file string) error {
-	// Decode a fresh snapshot: omitted email/mode fields must not inherit a previous file's delivery route.
 	loadedConfig := &FileConfig{}
 
 	buf, err := os.ReadFile(file)
@@ -247,10 +241,8 @@ func SaveConfig(file string, content *FileConfig) error {
 	if file == "" {
 		file = CurrentApp.AppConfigFilePath
 	}
-	// 写入默认配置文件内容
 	var err error
 	var buf []byte
-	// 根据文件扩展名决定使用哪种解析方式
 	ext := strings.ToLower(filepath.Ext(file))
 	switch ext {
 	case ".yaml", ".yml":
@@ -260,7 +252,6 @@ func SaveConfig(file string, content *FileConfig) error {
 	case ".toml":
 		buf, err = toml.Marshal(content)
 	default:
-		// 未知扩展名 → 优先 yaml，回退 toml，最后 json
 		buf, err = yaml.MarshalWithOptions(content, yaml.WithComment(buildYAMLCommentMap(content, "")))
 		if err != nil {
 			if buf2, err2 := toml.Marshal(content); err2 == nil {
@@ -286,7 +277,6 @@ func generateDefaultConfig() *FileConfig {
 	authGateEnabledDefault := true
 	emailEnabledDefault := false
 	sendIntervalDefault := 60
-	// 生成的缺省配置只监听本机；对外部署由运维改成 0.0.0.0，不在代码里兜底。
 	bindLocal := "127.0.0.1"
 	fileCfg := &FileConfig{
 		MysqlCfg: &xjb_storage.XJBStorageConfigMysql{XJBORMMysqlConfig: xjb_orm_mysql.XJBORMMysqlConfig{
@@ -387,19 +377,15 @@ func SyncConfigFile(firstRunEnd func(error)) {
 	xjb_log.LogInfof("加载配置文件 [%s]", CurrentApp.AppConfigFilePath)
 	_, err := os.Stat(CurrentApp.AppConfigFilePath)
 	if err != nil && errors.Is(err, os.ErrNotExist) {
-		// 获取配置文件的父目录路径
 		dir := filepath.Dir(CurrentApp.AppConfigFilePath)
 
-		// 检查父目录是否存在
 		if _, err = os.Stat(dir); errors.Is(err, os.ErrNotExist) {
-			// 创建父目录
 			if err = os.MkdirAll(dir, 0755); err != nil {
 				firstRunEnd(errors.New(fmt.Sprintf("无法创建目录 [%s]: %s", dir, err.Error())))
 				return
 			}
 		}
 
-		// 写入默认配置文件内容
 		err = SaveConfig(CurrentApp.AppConfigFilePath, generateDefaultConfig())
 		if err != nil {
 			firstRunEnd(err)

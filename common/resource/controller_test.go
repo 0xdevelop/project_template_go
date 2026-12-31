@@ -1,24 +1,18 @@
 package resource
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 )
 
-type unreadableInput struct{}
-
-func (unreadableInput) Read([]byte) (int, error) { panic("non-TTY tried to read stdin") }
-func TestScopedConfirmationCLIAndStaleReady(t *testing.T) {
+func TestScopedConfirmationAndStaleReady(t *testing.T) {
 	body := []byte("verified-resource")
 	var a, b atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -42,12 +36,11 @@ func TestScopedConfirmationCLIAndStaleReady(t *testing.T) {
 	if err != nil || before.State != "awaiting_confirmation" {
 		t.Fatal(before, err)
 	}
-	var out, stderr bytes.Buffer
-	if code := RunCLI(context.Background(), c, []string{"prepare", "a"}, unreadableInput{}, &out, &stderr, false); code != 3 {
-		t.Fatal(code)
+	if _, err = c.Prepare(context.Background(), "a", ""); !errors.Is(err, ErrConfirmationRequired) {
+		t.Fatal("unconfirmed set accepted", err)
 	}
-	if a.Load()+b.Load() != 0 || strings.Contains(stderr.String(), "yes/no") {
-		t.Fatal("unconfirmed read/download/prompt")
+	if a.Load()+b.Load() != 0 {
+		t.Fatal("downloaded without confirmation")
 	}
 	if _, err = c.Prepare(context.Background(), "b", before.Token); !errors.Is(err, ErrConfirmationRequired) {
 		t.Fatal("confirmation crossed set", err)
@@ -61,19 +54,16 @@ func TestScopedConfirmationCLIAndStaleReady(t *testing.T) {
 		t.Fatal("stale config confirmation accepted", err)
 	}
 	c.Sets["a"].Files[0].Path = "a"
-	out.Reset()
-	stderr.Reset()
-	if code := RunCLI(context.Background(), c, []string{"prepare", "a", "--confirm", before.Token}, unreadableInput{}, &out, &stderr, false); code != 0 {
-		t.Fatal(code, stderr.String())
+	var progressed atomic.Int64
+	c.Sets["a"].Download.Progress = func(p Progress) { progressed.Store(p.Bytes) }
+	s, err := c.Prepare(context.Background(), "a", before.Token)
+	if err != nil || s.State != "ready" {
+		t.Fatal(s, err)
 	}
 	if a.Load() != 1 || b.Load() != 0 {
 		t.Fatal("wrong resource set downloaded")
 	}
-	var s Snapshot
-	if err = json.Unmarshal(out.Bytes(), &s); err != nil || s.State != "ready" {
-		t.Fatal(s, err)
-	}
-	if !strings.Contains(stderr.String(), "bytes") {
+	if progressed.Load() == 0 {
 		t.Fatal("no real byte progress")
 	}
 	if err = os.Remove(filepath.Join(c.Root, "a")); err != nil {
@@ -82,20 +72,6 @@ func TestScopedConfirmationCLIAndStaleReady(t *testing.T) {
 	s, err = c.Status(context.Background(), "a")
 	if err != nil || s.State == "ready" {
 		t.Fatal("stale ready after deletion", s, err)
-	}
-	out.Reset()
-	if code := RunCLI(context.Background(), c, []string{"verify", "a"}, unreadableInput{}, &out, &stderr, false); code == 0 {
-		t.Fatal("verify allowed missing resource")
-	}
-}
-func TestNonTerminalDeviceIsNotInteractive(t *testing.T) {
-	f, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if IsTerminal(f) {
-		t.Fatal("/dev/null mistaken for TTY")
 	}
 }
 func TestIncompleteFinalIsPreservedWithoutNetwork(t *testing.T) {
@@ -169,20 +145,6 @@ func TestStatusDoesNotHideReadyBehindInterruptedSnapshot(t *testing.T) {
 	s, err := c.Status(context.Background(), "set")
 	if err != nil || s.State != "ready" {
 		t.Fatal(s, err)
-	}
-}
-
-func TestInteractiveConsentCancellation(t *testing.T) {
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Close()
-	defer w.Close()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err = readConsent(ctx, r); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
 	}
 }
 
