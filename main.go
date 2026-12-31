@@ -127,13 +127,13 @@ func main() {
 			os.Exit(1)
 		}
 	})
-	if config.GlobalConfig == nil || config.GlobalConfig.StorageCfg == nil {
-		xjb_log.LogErrorf("config file loaded，but config file or storage_cfg is null, stop proc")
+	if config.GlobalConfig == nil {
+		xjb_log.LogErrorf("config file loaded，but config file is null, stop proc")
 		os.Exit(1)
 	}
 
 	storage := xjb_storage.Instance()
-	if err := storage.OpenWithConfig(xjb_storage.XJBStorageDBTypeUnknown, *config.GlobalConfig.StorageCfg); err != nil {
+	if err := storage.OpenWithConfig(xjb_storage.XJBStorageDBTypeUnknown, config.GlobalConfig.StorageConfig()); err != nil {
 		xjb_log.LogErrorf("storage open failed: %v", err)
 		return
 	}

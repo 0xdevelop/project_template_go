@@ -56,7 +56,11 @@ type OnlineUpdateConfig struct {
 
 type FileConfig struct {
 	ResourceCfg map[string]*resource.Config             `yaml:"resource_cfg" json:"resource_cfg" toml:"resource_cfg"`
-	StorageCfg  *xjb_storage.XJBStorageConfig           `yaml:"storage_cfg" json:"storage_cfg" toml:"storage_cfg" comment:"存储"`
+	MysqlCfg    *xjb_storage.XJBStorageConfigMysql      `yaml:"mysql_cfg" json:"mysql_cfg" toml:"mysql_cfg" comment:"MySQL，全项目共用"`
+	SqliteCfg   *xjb_storage.XJBStorageConfigSqlite     `yaml:"sqlite_cfg" json:"sqlite_cfg" toml:"sqlite_cfg" comment:"SQLite，全项目共用"`
+	PostgresCfg *xjb_storage.XJBStorageConfigPostgres   `yaml:"postgresql_cfg" json:"postgresql_cfg" toml:"postgresql_cfg" comment:"PostgreSQL，全项目共用"`
+	RedisCfg    *xjb_storage.XJBStorageConfigRedis      `yaml:"redis_cfg" json:"redis_cfg" toml:"redis_cfg" comment:"Redis，全项目共用"`
+	StorageCfg  *xjb_storage.XJBStorageConfig           `yaml:"storage_cfg" json:"storage_cfg" toml:"storage_cfg" comment:"程序自身的存储。primary 选用上面哪个数据库"`
 	ApiCfg      *xjb_api_services.XJBAPIConfig          `toml:"api_cfg" yaml:"api_cfg" json:"api_cfg" comment:"API configurations"`
 	FrontendCfg *frontend_config.FrontendConfig         `yaml:"frontend_cfg" json:"frontend_cfg" toml:"frontend_cfg" comment:"前端页面服务配置"`
 	GuiCfg      *GuiConfig                              `yaml:"gui_cfg" json:"gui_cfg" toml:"gui_cfg" comment:"原生窗口。仅 -tags gui 构建生效；缺省或 enabled true 时显示窗口"`
@@ -216,23 +220,23 @@ func LoadConfig(file string) error {
 	if err := loadedConfig.AuthCfg.Validate(); err != nil {
 		return err
 	}
-	if CurrentApp != nil && loadedConfig.StorageCfg != nil && loadedConfig.StorageCfg.Sqlite != nil {
-		dir, pathErr := app_path.ExecutableDir()
-		if pathErr != nil {
-			return pathErr
+	loadedConfig.mergeDatabaseAliases()
+	if CurrentApp != nil {
+		dir, err := app_path.ExecutableDir()
+		if err != nil {
+			return err
 		}
-		root, pathErr := app_path.DataRoot(dir, ProjectName)
-		if pathErr != nil {
-			return pathErr
+		root, err := app_path.DataRoot(dir, ProjectName)
+		if err != nil {
+			return err
 		}
-		sqlite := loadedConfig.StorageCfg.Sqlite
-		if sqlite.DBFilePath == "" {
-			sqlite.DBFilePath = sqlite.Path
+		if err = resolveSqlitePath(root, loadedConfig.SqliteCfg); err != nil {
+			return err
 		}
-		sqlite.Path = ""
-		sqlite.DBFilePath, pathErr = app_path.Resolve(root, sqlite.DBFilePath)
-		if pathErr != nil {
-			return pathErr
+		if loadedConfig.StorageCfg != nil {
+			if err = resolveSqlitePath(root, loadedConfig.StorageCfg.Sqlite); err != nil {
+				return err
+			}
 		}
 	}
 	GlobalConfig = loadedConfig
@@ -285,17 +289,15 @@ func generateDefaultConfig() *FileConfig {
 	// 生成的缺省配置只监听本机；对外部署由运维改成 0.0.0.0，不在代码里兜底。
 	bindLocal := "127.0.0.1"
 	fileCfg := &FileConfig{
-		StorageCfg: &xjb_storage.XJBStorageConfig{
-			Primary: xjb_storage.XJBStorageDBTypeSqlite,
-			Sqlite:  &xjb_storage.XJBStorageConfigSqlite{Enabled: true, Path: "./data/project_template_go.db"},
-			Mysql: &xjb_storage.XJBStorageConfigMysql{XJBORMMysqlConfig: xjb_orm_mysql.XJBORMMysqlConfig{
-				DBName: ProjectName, DBUser: ProjectName, DBHost: bindLocal, DBPort: 3306,
-			}},
-			Postgres: &xjb_storage.XJBStorageConfigPostgres{XJBORMPostgresConfig: xjb_orm_postgres.XJBORMPostgresConfig{
-				DBName: ProjectName, DBUser: ProjectName, DBHost: bindLocal, DBPort: 5432, DBSSLMode: "disable",
-			}},
-			Redis: &xjb_storage.XJBStorageConfigRedis{RedisConfig: xjb_redis.RedisConfig{Addr: "127.0.0.1:6379"}},
-		},
+		MysqlCfg: &xjb_storage.XJBStorageConfigMysql{XJBORMMysqlConfig: xjb_orm_mysql.XJBORMMysqlConfig{
+			DBName: ProjectName, DBUser: ProjectName, DBHost: bindLocal, DBPort: 3306,
+		}},
+		SqliteCfg: &xjb_storage.XJBStorageConfigSqlite{Path: "./data/project_template_go.db"},
+		PostgresCfg: &xjb_storage.XJBStorageConfigPostgres{XJBORMPostgresConfig: xjb_orm_postgres.XJBORMPostgresConfig{
+			DBName: ProjectName, DBUser: ProjectName, DBHost: bindLocal, DBPort: 5432, DBSSLMode: "disable",
+		}},
+		RedisCfg:   &xjb_storage.XJBStorageConfigRedis{RedisConfig: xjb_redis.RedisConfig{Addr: "127.0.0.1:6379"}},
+		StorageCfg: &xjb_storage.XJBStorageConfig{Primary: xjb_storage.XJBStorageDBTypeSqlite},
 		ApiCfg: &xjb_api_services.XJBAPIConfig{
 			APICfgJsonRPC: &xjb_api_services.XJBAPIConfigJsonRPC{
 				Enabled:           true,
