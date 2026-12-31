@@ -67,8 +67,8 @@ project_template_go
 ├── common         信号处理、路径和资源准备
 ├── custom_cmd     version、update、rollback 等命令
 ├── frontend       前端页面服务
+│   └── test_ui    开发调试台，release 不启动
 ├── guis           可选的桌面窗口
-├── test_ui        开发调试台，release 不启动
 └── docs           文档，api_methods.md 由脚本生成
 ```
 

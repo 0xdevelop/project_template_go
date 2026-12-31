@@ -20,9 +20,9 @@ ai_write/
 
 .trae/
 tmp/
-test_ui/web/node_modules/
+frontend/test_ui/web/node_modules/
 # 预检和打包时用 Bun 构建嵌入资源，dist 不进仓。
-test_ui/web/dist/
+frontend/test_ui/web/dist/
 frontend/dist/
 frontend/node_modules/
 .playwright-mcp/

@@ -20,7 +20,7 @@
 - 业务方法用 `xjb_api_services.Caller(ctx)` 取身份，不自行鉴权；数据库用 `xjb_storage.Instance().DB(ctx)`，业务表加进 `ability.Models()`。
 - 开发侧信息不暴露给成品使用者：方法说明不写内部实现，教学代码只放测试文件。
 - **禁止自造流程与工具程序**：不建独立小工具 main 包 / 测试程序包，工具代码不进服务二进制、不塞进既有功能包；生成类工具只有一种形态——根目录 `gen_*.sh` + `//go:build ignore` 单文件。不堆无验收价值的 `*_test.go`。动任何既有包前先确认其定位。
-- API 文档链：`docs/api_methods.md` 由 `gen_api_docs.sh` 从 SDK 内置方法和 `ability` 的方法生成（功能域编号分组，正文不带 TOC；域树形分类目录在 `/docs_api` 渲染页左侧，实现在 `web/src/docs_api.ts`），禁止手改。对外只有 `GET /docs_api` 单渲染页（内容由 `test_ui` 服务端注入，页面源码 `test_ui/web/src/docs_api.*`，无原始文件路由）；其他内部文档不对外、不 embed。
+- API 文档链：`docs/api_methods.md` 由 `gen_api_docs.sh` 从 SDK 内置方法和 `ability` 的方法生成（功能域编号分组，正文不带 TOC；域树形分类目录在 `/docs_api` 渲染页左侧，实现在 `web/src/docs_api.ts`），禁止手改。对外只有 `GET /docs_api` 单渲染页（内容由 `test_ui` 服务端注入，页面源码 `frontend/test_ui/web/src/docs_api.*`，无原始文件路由）；其他内部文档不对外、不 embed。
 
 ## 本地运行事实
 

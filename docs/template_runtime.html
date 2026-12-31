@@ -255,7 +255,7 @@
       <p>main 只在运行模式不是 release 时调用 <code>LoadTestWeb</code>。release 不进入这个函数，配置里 enabled 为 true 也不会打开监听。函数内部再用 <code>sync.Once</code> 包住。</p>
       <p><code>test_ui_cfg</code> 为空，或 <code>enabled</code> 不为 true，函数直接返回。启用时 <code>bind_address</code> 不能是空白，port 必须在 1 到 65535。不合法只记错误，不监听，也不因此停掉已经启动的 API。</p>
       <p>页面里可以选 JSON-RPC、MCP、WebSocket、gRPC。本模板没有 REST 接口，REST 页签不显示。选中的协议经 <code>POST /api/proxy</code> 转到对应入口，调的是同一批已注册方法。调试台自己不实现这些方法。</p>
-      <p>静态页来自嵌入的 <code>test_ui/web</code>。另有 <code>GET /api/config</code> 和 <code>GET /docs_api</code>。生成缺省地址是 <code>127.0.0.1:7097</code>。示例文件是 <code>127.0.0.1:13003</code>。<code>enabled</code> 只决定是否把这个调试台提供出来。</p>
+      <p>静态页来自嵌入的 <code>frontend/test_ui/web</code>。另有 <code>GET /api/config</code> 和 <code>GET /docs_api</code>。生成缺省地址是 <code>127.0.0.1:7097</code>。示例文件是 <code>127.0.0.1:13003</code>。<code>enabled</code> 只决定是否把这个调试台提供出来。</p>
     </section>
 
     <section class="step">
