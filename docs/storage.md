@@ -50,7 +50,8 @@ defer orderStorage.Close()
 - 一个事务里只用这个事务的句柄。中途再用别的实例访问同一个库，会等待自己占着的锁或连接。
 - 该功能域的表用自己的 `DB(ctx)` 执行 `AutoMigrate`，不加进 `ability.Models()`。
 - 一个程序用一个 Redis `prefix`，功能域之间用键名区分，例如 `order:123`。
-- SQLite 的事务一开始就排队拿写锁，多个协程或实例同时写时会等待，不会直接报 `database is locked`。等待上限默认 5 秒，可在路径后加 `?_busy_timeout=毫秒数` 调整。
+- SQLite 的写入在进程内先来先得地排队，大量协程同时写也不会报 `database is locked`，读取不排队。
+- SQLite 默认使用 WAL，每次提交都落盘。运行时库文件旁会多出 `-wal` 和 `-shm` 两个文件，备份要先停程序再拷库文件；库文件不能放在网络盘上，必须放时在路径后加 `?_journal_mode=DELETE`。
 
 ## 外部数据源
 
