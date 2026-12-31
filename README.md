@@ -79,7 +79,7 @@ project_template_go
 - 异步方法必须可以重复执行。多个实例共用一个库时，只能有一个执行任务。
 - 改动方法后运行 `./gen_api_docs.sh`。对外文档只有调试台的 `GET /docs_api`。
 - `./pre_build.sh` 只做本机预检，`./build.sh` 复用预检并打包。桌面版及多模式构建见[构建说明](docs/desktop.md)。
-- 获得发版授权后，在与远端同步的干净 `main` 上运行一次 `./git_tag.sh`。只推 `main`，Actions 在全部产物核验通过后发布。详见[发版与恢复](docs/product_acceptance.md#2-发版底稿)。
+- 获得发版授权后运行一次 `./git_tag.sh`，它只触发 Actions。全部平台构建通过后才写入版本号、changelog 和标签并发布。最后在本机同步并核对，详见[发版](docs/product_acceptance.md#2-发版)。
 - 按[产品验收要求](docs/product_acceptance.md)用 GitHub Release assets 和官方安装脚本完成部署、业务验证与卸载。参见 [v0.0.26 实测记录](docs/acceptance_v0.0.26.md) 和 [v0.0.24 实测记录](docs/acceptance_v0.0.24.md)。
 
 ### 默认端口
@@ -90,4 +90,4 @@ JSON-RPC `13001`、MCP `13002`、test_ui `13003`（`test_ui_cfg`，`127.0.0.1` �
 
 资源准备与启动门禁见[资源准备契约](docs/resource_preparation.md)。
 
-发布旧版本清理的幂等与失败边界见[清理契约](docs/release_cleanup.md)。官方 runner 排不到时自动换自建 runner，见[发版使用的 runner](docs/runner.md)。
+官方 runner 排不到时自动换自建 runner，见[发版使用的 runner](docs/runner.md)。

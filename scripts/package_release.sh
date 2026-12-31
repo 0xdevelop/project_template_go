@@ -42,19 +42,6 @@ package_assets() {
     esac
 }
 
-package_release_files() {
-    local mode arch CURRENT_VERSION=${1:-$CURRENT_VERSION} package_version
-    package_version=${CURRENT_VERSION#v}
-    for mode in release test; do
-        for arch in amd64 arm64; do
-            package_assets linux "$arch" "$mode"; printf '%s\n' "${assets[@]}"
-            package_assets linux "$arch" "$mode" gui; printf '%s\n' "${assets[@]}"
-        done
-        package_assets darwin arm64 "$mode" gui; printf '%s\n' "${assets[@]}"
-        package_assets windows amd64 "$mode" gui; printf '%s\n' "${assets[@]}"
-    done
-}
-
 package_sha256() {
     if command -v sha256sum >/dev/null; then sha256sum -b
     else shasum -a 256 -b; fi < "$1" | cut -d' ' -f1

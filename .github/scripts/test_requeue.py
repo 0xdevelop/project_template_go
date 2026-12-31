@@ -76,14 +76,20 @@ class Requeue(unittest.TestCase):
         self.assertEqual((code, log), (want_code, want_log), output)
 
     def test_own_runner_takes_over(self):
-        self.check(0, ["rerun"], {"1": [[OK, NO_RUNNER]], "2": [[OK, job(3, own=True)], [OK, job(3, runner=8, own=True)]]})
+        self.check(0, ["rerun"], {"1": [[OK, NO_RUNNER]], "2": [[OK, job(3, own=True)], [OK, job(3, "success", 8, 7, own=True)]]})
+
+    def test_second_round_on_own_runner_is_watched(self):
+        first, second = job(3, "success", 8, 7, own=True), job(6, own=True)
+        self.check(0, ["rerun", "cancel", "rerun"],
+                   {"1": [[OK, NO_RUNNER]], "2": [[OK, job(3, own=True)], [OK, job(3, runner=8, own=True)], [OK, first, second]],
+                    "3": [[OK, job(7, "success", 6, 7)]]})
 
     def test_offline_own_runner_returns_to_official(self):
         self.check(0, ["rerun", "cancel", "rerun"],
-                   {"1": [[OK, NO_RUNNER]], "2": [[OK, job(3, own=True)]], "3": [[OK, job(4)]]})
+                   {"1": [[OK, NO_RUNNER]], "2": [[OK, job(3, own=True)]], "3": [[OK, job(4)], [OK, job(4, "success", 6, 7)]]})
 
     def test_official_queue_again_moves_to_own_runner(self):
-        self.check(0, ["rerun"], {"3": [[OK, NO_RUNNER]], "4": [[OK, job(3, runner=8, own=True)]]}, attempt=3)
+        self.check(0, ["rerun"], {"3": [[OK, NO_RUNNER]], "4": [[OK, job(3, "success", 8, 7, own=True)]]}, attempt=3)
 
     def test_real_failure_is_left_alone(self):
         self.check(0, [], {"1": [[OK, job(2, "failure", 6, 4)]]})
@@ -99,11 +105,11 @@ class Requeue(unittest.TestCase):
 
     def test_other_running_jobs_are_never_cancelled(self):
         busy, waiting = job(4, runner=6), job(3, own=True)
-        self.check(0, ["rerun"], {"1": [[NO_RUNNER, job(5, "cancelled")]], "2": [[busy, waiting]] * 12 + [[busy, job(3, runner=8, own=True)]]},
+        self.check(0, ["rerun"], {"1": [[NO_RUNNER, job(5, "cancelled")]], "2": [[busy, waiting]] * 12 + [[job(4, "success", 6, 7), job(3, "success", 8, 7, own=True)]]},
                    notes={"2": QUEUE, "5": QUEUE})
 
     def test_pull_request_stays_on_official(self):
-        self.check(0, ["rerun"], {"1": [[OK, NO_RUNNER]], "2": [[OK, job(3)], [OK, job(3, runner=6)]]})
+        self.check(0, ["rerun"], {"1": [[OK, NO_RUNNER]], "2": [[OK, job(3)], [OK, job(3, "success", 6, 7)]]})
 
     def test_already_rerun_by_someone(self):
         self.check(0, [], {"1": [[OK, NO_RUNNER]], "2": [[OK, job(3)]]}, attempt=2, RUN_ATTEMPT=1)
@@ -115,7 +121,7 @@ class Requeue(unittest.TestCase):
         self.check(1, [], {"8": [[OK, NO_RUNNER]]}, attempt=8)
 
     def test_unstable_api(self):
-        self.check(0, ["rerun"], {"1": [[OK, NO_RUNNER]], "2": [[OK, job(3, runner=8, own=True)]]}, flaky=True)
+        self.check(0, ["rerun"], {"1": [[OK, NO_RUNNER]], "2": [[OK, job(3, "success", 8, 7, own=True)]]}, flaky=True)
 
 
 if __name__ == "__main__":

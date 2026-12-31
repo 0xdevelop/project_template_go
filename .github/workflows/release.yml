@@ -1,72 +1,58 @@
+# 由 release.sh 触发，也可以在 Actions 页面手动运行。步骤的内容在 release.sh 开头配置
 name: Release_Build
+run-name: "Release_Build ${{ inputs.version || '自动版本' }}${{ inputs.dry_run && ' 演练' || '' }}"
 
 on:
-  push:
-    branches: ['main']
-    paths: ['changelog/v*.md']
   workflow_dispatch:
     inputs:
-      operation:
-        description: 仅 full 能发布新版本
-        type: choice
-        options: [full, prebuild, release, test, verify, latest, cleanup]
-        default: full
+      version:
+        description: 版本号 vX.Y.Z，留空则自动加一
+        type: string
+      dry_run:
+        description: 只演练，不提交也不发布
+        type: boolean
 
 permissions:
   contents: read
 concurrency:
   group: release
-  cancel-in-progress: false
-env:
-  OPERATION: ${{ inputs.operation || 'full' }}
 defaults:
   run:
     shell: bash
 
 jobs:
-  Prepare:
-    if: >-
-      github.ref == 'refs/heads/main' && (!github.event.repository.fork || inputs.operation) &&
-      (startsWith(github.event.head_commit.message, 'Prepare release v') ||
-       startsWith(github.event.head_commit.message, 'Release:--: v') || inputs.operation)
+  Pin:
+    if: ${{ !github.event.repository.fork || inputs.dry_run }}
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     outputs:
-      sha: ${{ steps.target.outputs.sha }}
-      draft: ${{ steps.target.outputs.draft }}
-      build: ${{ steps.target.outputs.build }}
+      sha: ${{ steps.pin.outputs.sha }}
+      version: ${{ steps.pin.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - id: target
-        name: Prepare ${{ env.OPERATION }}
+        with: {ref: main}
+      - id: pin
+        run: ./release.sh pin
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash .github/release.sh prepare
+          VERSION: ${{ inputs.version }}
 
   Build:
-    needs: Prepare
-    if: "!cancelled() && needs.Prepare.result == 'success' && needs.Prepare.outputs.build == 'true'"
+    needs: Pin
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {os: linux,   arch: amd64, runner: ubuntu-24.04,     target: '',  shell: bash}
-          - {os: linux,   arch: arm64, runner: ubuntu-24.04-arm, target: '',  shell: bash}
-          - {os: linux,   arch: amd64, runner: ubuntu-24.04,     target: gui, shell: bash}
-          - {os: linux,   arch: arm64, runner: ubuntu-24.04-arm, target: gui, shell: bash}
-          - {os: darwin,  arch: arm64, runner: macos-15,         target: gui, shell: bash, selfHosted: [self-hosted, macOS, ARM64]}
-          - {os: windows, arch: amd64, runner: windows-2025,     target: gui, shell: 'msys2 {0}'}
+          - {os: linux, arch: amd64, runner: ubuntu-24.04}
+          - {os: linux, arch: arm64, runner: ubuntu-24.04-arm}
+          - {os: linux, arch: amd64, runner: ubuntu-24.04, target: gui}
+          - {os: linux, arch: arm64, runner: ubuntu-24.04-arm, target: gui}
+          - {os: darwin, arch: arm64, runner: macos-15, target: gui, selfHosted: [self-hosted, macOS, ARM64]}
+          - {os: windows, arch: amd64, runner: windows-2025, target: gui, shell: 'msys2 {0}'}
     # 单数次用官方 runner，双数次换自建 runner，由 requeue.yml 触发重跑
     runs-on: >-
       ${{ matrix.selfHosted && contains(fromJSON('["2","4","6","8"]'), github.run_attempt) && matrix.selfHosted || matrix.runner }}
     defaults:
       run:
-        shell: ${{ matrix.shell }}
-    permissions:
-      contents: write
+        shell: ${{ matrix.shell || 'bash' }}
     env:
       CGO_ENABLED: '1'
       TARGET_OS: ${{ matrix.os }}
@@ -74,16 +60,13 @@ jobs:
       BUILD_TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.Prepare.outputs.sha }}
-          persist-credentials: false
+        with: {ref: "${{ needs.Pin.outputs.sha }}", persist-credentials: false}
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment == 'github-hosted' }}
       - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.5.0'
+        with: {bun-version: '1.5.0'}
 
       - name: Prepare Mesa directory
         if: runner.os == 'Windows'
@@ -101,9 +84,8 @@ jobs:
           msystem: MINGW64
           path-type: inherit
           install: git mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-x86_64-imagemagick
-
       - name: Install create-dmg
-        if: runner.os == 'macOS' && env.OPERATION != 'prebuild'
+        if: runner.os == 'macOS'
         run: command -v create-dmg || brew install create-dmg
       - name: Install Linux GUI dependencies
         if: matrix.os == 'linux' && matrix.target == 'gui'
@@ -112,65 +94,43 @@ jobs:
           sudo apt-get install -y --no-install-recommends build-essential zip unzip \
             libgl1-mesa-dev libglu1-mesa-dev libx11-dev libxext-dev libxinerama-dev \
             libxfixes-dev libxcursor-dev libxft-dev libxrender-dev libfontconfig1-dev
-      - name: PreBuild
-        run: |
-          set -euo pipefail
-          test "$(go env GOOS)" = "$TARGET_OS"
-          test "$(go env GOARCH)" = "$TARGET_ARCH"
-          if [[ "$TARGET_OS" == windows ]]; then test -f ./mesa/opengl32.dll; fi
-          bash ./pre_build.sh ${{ matrix.target }}
-      - name: Build and verify release
-        if: env.OPERATION == 'full' || env.OPERATION == 'verify' || env.OPERATION == 'release'
-        run: bash ./build.sh --package-only release ${{ matrix.target }}
-      - name: Build and verify test
-        if: env.OPERATION == 'full' || env.OPERATION == 'verify' || env.OPERATION == 'test'
-        run: bash ./build.sh --package-only test ${{ matrix.target }}
-      - name: Upload and verify draft assets
-        shell: bash
-        if: env.OPERATION == 'full'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DRAFT_ID: ${{ needs.Prepare.outputs.draft }}
-          TARGET_SHA: ${{ needs.Prepare.outputs.sha }}
-        run: bash .github/release.sh upload
 
-  Publish:
-    needs: [Prepare, Build]
-    if: >-
-      !cancelled() && needs.Prepare.result == 'success' &&
-      (needs.Build.result == 'success' || needs.Prepare.outputs.build != 'true') &&
-      (inputs.operation == 'latest' || inputs.operation == 'full' || github.event_name == 'push')
+      - run: ./release.sh build
+        env:
+          VERSION: ${{ needs.Pin.outputs.version }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.os }}-${{ matrix.arch }}-${{ matrix.target || 'service' }}
+          path: build/upload_tmp_dir/*
+          if-no-files-found: error
+
+  Release:
+    needs: [Pin, Build]
+    if: ${{ !inputs.dry_run && !github.event.repository.fork }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.Pin.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.Prepare.outputs.sha }}
-          fetch-depth: 0
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          DRAFT_ID: ${{ needs.Prepare.outputs.draft }}
-          TARGET_SHA: ${{ needs.Prepare.outputs.sha }}
-        run: bash .github/release.sh publish
+        with: {ref: "${{ needs.Pin.outputs.sha }}", fetch-depth: 0}
+      - run: |
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com"
+      - uses: actions/download-artifact@v8
+        with: {path: dist, merge-multiple: true}
+      - run: ./release.sh publish
 
   RemoveOldRelease:
-    needs: [Prepare, Publish]
-    if: >-
-      !cancelled() && needs.Prepare.result == 'success' &&
-      (inputs.operation == 'cleanup' ||
-       (needs.Publish.result == 'success' && inputs.operation != 'latest'))
-    continue-on-error: ${{ inputs.operation != 'cleanup' }}
+    needs: Release
+    continue-on-error: true
     runs-on: ubuntu-24.04
     permissions:
-      actions: read
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.Prepare.outputs.sha }}
-          fetch-depth: 0
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          TARGET_SHA: ${{ needs.Prepare.outputs.sha }}
-        run: bash .github/release.sh cleanup
+      - run: ./release.sh cleanup
