@@ -171,7 +171,7 @@ func LoadTestWeb() {
 }
 
 func loadWebFS() (fs.FS, error) {
-	webDir := filepath.Join("test_ui", "web")
+	webDir := filepath.Join("frontend", "test_ui", "web")
 	packageFile := filepath.Join(webDir, "package.json")
 	if _, err := os.Stat(packageFile); err == nil {
 		cacheDir := filepath.Join("tmp", "test-ui-bun-cache")

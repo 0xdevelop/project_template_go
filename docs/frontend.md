@@ -11,6 +11,8 @@
 
 `frontend` 提供 TypeScript/Bun 页面壳子，示例文字为 `this is example frontend`。Go 只托管构建后的静态资源，不提供业务代理或另一套 API。
 
+`frontend/test_ui` 是开发调试台，有自己的 Go 服务、页面和 `test_ui_cfg`，只在 debug 和 test 模式启动。它与 `frontend` 只是放在同一目录，代码、配置和端口都不共用，说明见[运行时文档](template_runtime.md#test_ui)。
+
 # 2. 配置与启动
 
 配置沿用 `config.FileConfig` 的 YAML/JSON/TOML 装配：
@@ -30,10 +32,10 @@ frontend_cfg:
 
 `frontend/package.json` 的 `build` 使用 Bun 原生构建 TypeScript/CSS，无第三方前端依赖。`frontend/dist/` 不入仓，由 `//go:embed` 随 Go 二进制发布，部署时不依赖 Bun 或源码目录。
 
-GoLand 共享 Run/Debug 配置和 `build.sh` 均在 Go 编译前构建 `test_ui/web` 和 `frontend`。命令行运行：
+GoLand 共享 Run/Debug 配置和 `build.sh` 均在 Go 编译前构建 `frontend/test_ui/web` 和 `frontend`。命令行运行：
 
 ```bash
-./gen_test_ui.sh && ./gen_frontend.sh && go run .
+./gen_frontend.sh && go run .
 ```
 
 共享配置中的 `NpmBeforeRunTask` 是 JetBrains 固定任务标识，两个构建任务均通过 `package-manager: bun` 明确使用 Bun。GoLand 的构建输出位于启动前任务控制台；服务启动日志中的 `Frontend Run On` 仅在 `frontend_cfg.enabled` 时出现。

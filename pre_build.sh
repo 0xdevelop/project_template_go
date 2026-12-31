@@ -8,7 +8,6 @@ if [[ $# -gt 1 || ( -n ${1:-} && $1 != gui ) ]]; then
     exit 2
 fi
 
-bash ./gen_test_ui.sh
 bash ./gen_frontend.sh
 bash ./gen_api_docs.sh --check
 
