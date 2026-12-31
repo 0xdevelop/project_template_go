@@ -62,7 +62,6 @@ func writeMethodsDoc(methods []xjb_api_services.XJBAPIMethod, version string, ch
 		{title: "统一调用方式", fixedBody: unifiedCallBody},
 		{title: "业务错误码", fixedBody: renderErrorCodeTable()},
 	}
-	// 方法按名字前缀归组（auth.* → Auth）；无点方法（test）独立成节。分组顺序 = 注册表首次出现顺序。
 	groupsByTitle := map[string]*docSection{}
 	for _, method := range methods {
 		prefix, _, hasGroup := strings.Cut(method.Name, ".")
@@ -80,7 +79,6 @@ func writeMethodsDoc(methods []xjb_api_services.XJBAPIMethod, version string, ch
 		group.methods = append(group.methods, method)
 	}
 
-	// 不生成 TOC 块：目录职责在渲染端（IDE 大纲 / docs_api 页左侧分类树），编号 H1/H2 承担结构。
 	var doc strings.Builder
 	fmt.Fprintf(
 		&doc,
@@ -148,8 +146,7 @@ func renderMethodBody(doc *strings.Builder, method *xjb_api_services.XJBAPIMetho
 	return nil
 }
 
-// renderArgumentsExample 从 InputSchema 生成 arguments 传参举例：只展开必填字段
-// （enum 取首值、date-time 给样例、其余用 <字段名> 占位），可选字段单独列名。
+// renderArgumentsExample 从 InputSchema 生成 arguments 举例，只展开必填字段。
 func renderArgumentsExample(doc *strings.Builder, method *xjb_api_services.XJBAPIMethod) error {
 	properties, ok := method.InputSchema["properties"].(map[string]interface{})
 	if !ok || len(properties) == 0 {

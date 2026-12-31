@@ -26,7 +26,7 @@ defaults:
 jobs:
   Prepare:
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' && (!github.event.repository.fork || inputs.operation) &&
       (startsWith(github.event.head_commit.message, 'Prepare release v') ||
        startsWith(github.event.head_commit.message, 'Release:--: v') || inputs.operation)
     runs-on: ubuntu-24.04
@@ -57,9 +57,11 @@ jobs:
           - {os: linux,   arch: arm64, runner: ubuntu-24.04-arm, target: '',  shell: bash}
           - {os: linux,   arch: amd64, runner: ubuntu-24.04,     target: gui, shell: bash}
           - {os: linux,   arch: arm64, runner: ubuntu-24.04-arm, target: gui, shell: bash}
-          - {os: darwin,  arch: arm64, runner: macos-15,         target: gui, shell: bash}
+          - {os: darwin,  arch: arm64, runner: macos-15,         target: gui, shell: bash, selfHosted: [self-hosted, macOS, ARM64]}
           - {os: windows, arch: amd64, runner: windows-2025,     target: gui, shell: 'msys2 {0}'}
-    runs-on: ${{ matrix.runner }}
+    # 单数次用官方 runner，双数次换自建 runner，由 requeue.yml 触发重跑
+    runs-on: >-
+      ${{ matrix.selfHosted && contains(fromJSON('["2","4","6","8"]'), github.run_attempt) && matrix.selfHosted || matrix.runner }}
     defaults:
       run:
         shell: ${{ matrix.shell }}
@@ -78,6 +80,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: ${{ runner.environment == 'github-hosted' }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.5.0'
@@ -101,7 +104,7 @@ jobs:
 
       - name: Install create-dmg
         if: runner.os == 'macOS' && env.OPERATION != 'prebuild'
-        run: brew install create-dmg
+        run: command -v create-dmg || brew install create-dmg
       - name: Install Linux GUI dependencies
         if: matrix.os == 'linux' && matrix.target == 'gui'
         run: |

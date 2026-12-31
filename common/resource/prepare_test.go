@@ -89,20 +89,17 @@ func TestSharedPrepareAndGate(t *testing.T) {
 	defer srv.Close()
 	p := Preparer{Root: root}
 	f := spec("weights/data", srv.URL, o.body)
-	var starts atomic.Int64
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
 	for range 2 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs <- p.WithReady(context.Background(), []File{f}, opts(), func(context.Context) error {
-				if e := verifyContext(context.Background(), filepath.Join(root, f.Path), f); e != nil {
-					return e
-				}
-				starts.Add(1)
-				return nil
-			})
+			if e := p.Prepare(context.Background(), f, opts()); e != nil {
+				errs <- e
+				return
+			}
+			errs <- verifyContext(context.Background(), filepath.Join(root, f.Path), f)
 		}()
 	}
 	wg.Wait()
@@ -111,9 +108,6 @@ func TestSharedPrepareAndGate(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-	}
-	if starts.Load() != 2 {
-		t.Fatal(starts.Load())
 	}
 	if o.gets.Load() != 12 {
 		t.Fatalf("same file downloaded twice: %d", o.gets.Load())
@@ -131,10 +125,9 @@ func TestConfirmationAndIntegrityGate(t *testing.T) {
 	f := spec("a", srv.URL, []byte("abc"))
 	o := opts()
 	o.Confirmed = false
-	called := false
-	e := p.WithReady(context.Background(), []File{f}, o, func(context.Context) error { called = true; return nil })
-	if !errors.Is(e, ErrConfirmationRequired) || called || hits.Load() != 0 {
-		t.Fatalf("confirmation gate: %v %v %d", e, called, hits.Load())
+	e := p.Prepare(context.Background(), f, o)
+	if !errors.Is(e, ErrConfirmationRequired) || hits.Load() != 0 {
+		t.Fatalf("confirmation gate: %v %d", e, hits.Load())
 	}
 	f.SHA256 = ""
 	if e = p.Prepare(context.Background(), f, opts()); !errors.Is(e, ErrIntegrity) {
@@ -260,10 +253,7 @@ func TestCancelledDoesNotStartConsumer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
-	var called atomic.Bool
-	go func() {
-		done <- p.WithReady(ctx, []File{spec("a", srv.URL, bytes.Repeat([]byte("a"), 1000))}, opts(), func(context.Context) error { called.Store(true); return nil })
-	}()
+	go func() { done <- p.Prepare(ctx, spec("a", srv.URL, bytes.Repeat([]byte("a"), 1000)), opts()) }()
 	select {
 	case <-started:
 		cancel()
@@ -275,8 +265,8 @@ func TestCancelledDoesNotStartConsumer(t *testing.T) {
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected cancellation, got %v", err)
 	}
-	if called.Load() {
-		t.Fatal("CLI started while resource cancelled")
+	if _, err := os.Stat(filepath.Join(root, "a")); !os.IsNotExist(err) {
+		t.Fatal("cancelled resource was published", err)
 	}
 }
 

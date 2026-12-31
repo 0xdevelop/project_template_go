@@ -90,4 +90,4 @@ JSON-RPC `13001`、MCP `13002`、test_ui `13003`（`test_ui_cfg`，`127.0.0.1` �
 
 资源准备与启动门禁见[资源准备契约](docs/resource_preparation.md)。
 
-发布旧版本清理的幂等与失败边界见[清理契约](docs/release_cleanup.md)。
+发布旧版本清理的幂等与失败边界见[清理契约](docs/release_cleanup.md)。官方 runner 排不到时自动换自建 runner，见[发版使用的 runner](docs/runner.md)。

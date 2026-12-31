@@ -1,5 +1,4 @@
-// Package resource prepares verified files before a consumer is allowed to start.
-// Callers own resource selection, task scheduling and downstream progress.
+// Package resource 下载并校验运行所需的文件。通常使用 Controller，单个文件可直接用 Preparer。用法见 docs/resource_preparation.md。
 package resource
 
 import (
@@ -26,16 +25,15 @@ var (
 	errRangeIgnored         = errors.New("server ignored range")
 )
 
-// File's digest must be supplied by a trusted manifest or explicitly pinned by
-// the operator. A locally computed digest is not an upstream authenticity claim.
-// TarSource describes a plain tar payload and a single regular-file member.
-// Both the archive and the published member need separately trusted digests.
+// TarSource 表示从未压缩的 tar 中取出 Entry 这一个文件。SHA256 是归档自身的摘要。
 type TarSource struct {
 	URL    string `json:"url" yaml:"url" toml:"url"`
 	SHA256 string `json:"sha256" yaml:"sha256" toml:"sha256"`
 	Size   int64  `json:"size" yaml:"size" toml:"size"`
 	Entry  string `json:"entry" yaml:"entry" toml:"entry"`
 }
+
+// File 是一个目标文件。SHA256 必填，应来自可信清单。
 type File struct {
 	Archive *TarSource `json:"archive,omitempty" yaml:"archive,omitempty" toml:"archive,omitempty"`
 	ID      string     `json:"id,omitempty" yaml:"id,omitempty" toml:"id,omitempty"`
@@ -45,8 +43,7 @@ type File struct {
 	Size    int64      `json:"size" yaml:"size" toml:"size"`
 }
 
-// Options are process-local, not environment variables. RetryCount means retries
-// after the first attempt; zero means no retries, never unlimited.
+// Options 是下载选项。RetryCount 是首次之外的重试次数，0 表示不重试；Parallelism 取 1 到 16。
 type Options struct {
 	DownloadEnabled bool  `json:"download_enabled" yaml:"download_enabled" toml:"download_enabled"`
 	Confirmed       bool  `json:"-" yaml:"-" toml:"-"`
@@ -54,8 +51,7 @@ type Options struct {
 	RetryCount      int   `json:"retry_count" yaml:"retry_count" toml:"retry_count"`
 	Parallelism     int   `json:"parallelism" yaml:"parallelism" toml:"parallelism"`
 	ChunkSize       int64 `json:"chunk_size" yaml:"chunk_size" toml:"chunk_size"`
-	// Progress reports actual written payload bytes, separate from task.progress.
-	// Called serially; callbacks must not call Prepare recursively on the same file.
+	// Progress 收到实际写入的字节数，依次调用；回调里不要对同一文件再调用 Prepare。
 	Progress func(Progress) `json:"-" yaml:"-" toml:"-"`
 }
 type Progress struct {
@@ -67,7 +63,7 @@ type Preparer struct {
 	Client *http.Client
 }
 
-// Resolve anchors relative resources to an explicit executable directory, never cwd.
+// Resolve 把相对路径解析到 root 下，root 必须是绝对路径。
 func Resolve(root, path string) (string, error) {
 	if !filepath.IsAbs(root) {
 		return "", errors.New("resource root must be absolute")
@@ -110,8 +106,7 @@ func verifyContext(ctx context.Context, path string, f File) error {
 	return nil
 }
 
-// canonicalDestination follows configured symlinks (including a symlinked data
-// directory), so aliases share the same lock. Broken symlinks are rejected.
+// canonicalDestination 返回解析软链接后的真实目标，断开的软链接返回错误。
 func canonicalDestination(path string) (string, error) {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		return resolved, nil
@@ -141,9 +136,7 @@ func canonicalDestination(path string) (string, error) {
 	}
 }
 
-// Prepare never reads stdin. A daemon returns ErrConfirmationRequired; a CLI or
-// frontend must record an explicit confirmation before calling with Confirmed.
-// Consumers must not modify a ready file; resource ownership is exclusive.
+// Prepare 确保文件存在且摘要正确，已就绪时直接返回。需要下载而 Confirmed 为 false 时返回 ErrConfirmationRequired。可跨进程并发调用。
 func (p Preparer) Prepare(ctx context.Context, f File, o Options) error {
 	digest, err := hex.DecodeString(f.SHA256)
 	if err != nil || len(digest) != sha256.Size {
@@ -160,7 +153,6 @@ func (p Preparer) Prepare(ctx context.Context, f File, o Options) error {
 	if err != nil {
 		return err
 	}
-	// Reuse is read-only and needs neither network nor permission to write the parent.
 	if err = verifyContext(ctx, path, f); err == nil {
 		return nil
 	} else if !os.IsNotExist(err) {
@@ -211,24 +203,6 @@ func (p Preparer) Prepare(ctx context.Context, f File, o Options) error {
 	return err
 }
 
-// WithReady is the only ordering gate: no consumer is called on pending,
-// cancelled, unknown-integrity, or failed resources. Callers provide the complete
-// domain resource set; an incomplete manifest cannot prevent upstream downloads.
-func (p Preparer) WithReady(ctx context.Context, files []File, o Options, start func(context.Context) error) error {
-	if len(files) == 0 {
-		return errors.New("resource manifest is empty")
-	}
-	for _, f := range files {
-		if err := p.Prepare(ctx, f, o); err != nil {
-			return err
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	return start(ctx)
-}
-
 type metadata struct {
 	URL, SHA256, ETag string
 	Size, Chunk       int64
@@ -251,7 +225,6 @@ func download(ctx context.Context, c *http.Client, path string, f File, o Option
 	size := res.ContentLength
 	fallback := res.StatusCode != http.StatusOK || size <= 0
 	if fallback {
-		// A trusted manifest length bounds GET even with chunked/HEAD-less sources.
 		if f.Size <= 0 {
 			return errors.New("trusted resource size required for HEAD-less/unknown-length download")
 		}
@@ -294,7 +267,6 @@ func download(ctx context.Context, c *http.Client, path string, f File, o Option
 	if readErr != nil && !os.IsNotExist(readErr) {
 		return readErr
 	}
-	// Only this component's staging files are discarded. Never delete final files or links.
 	if string(old) != string(data) || !ranged {
 		if err = clearParts(state); err != nil {
 			return err
@@ -323,7 +295,6 @@ func download(ctx context.Context, c *http.Client, path string, f File, o Option
 			o.Progress(Progress{done.Load(), size, phase})
 		}
 	}
-	// Include already persisted bytes from a prior attempt; truncate oversize chunks.
 	for i := 0; i < count; i++ {
 		part, e := openStateFile(partPath(state, i), os.O_RDONLY)
 		var st os.FileInfo
@@ -396,7 +367,6 @@ feed:
 			return err
 		}
 		done.Store(0)
-		// Safe single-stream downgrade. Never append a 200 response to a range part.
 		if err = transfer(ctx, c, f.URL, "", partPath(state, 0), 0, size-1, size, false, func(n int64) { report(n, "downloading") }); err != nil {
 			return err
 		}
@@ -439,13 +409,11 @@ feed:
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	// Cross-process writers use the same lock; never replace external files/symlinks.
 	if _, err = os.Lstat(path); err == nil {
 		return errors.New("resource destination appeared while preparing")
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	// Atomic no-replace publication, even if an external writer races the lock.
 	if err = os.Link(outPath, path); err != nil {
 		return err
 	}
@@ -459,7 +427,6 @@ feed:
 	return clearParts(state)
 }
 
-// 发布前文件内容已经 Sync。Windows 的 FlushFileBuffers 不适用于只读目录句柄。
 func resourceSyncDir(path string) error {
 	if runtime.GOOS == "windows" {
 		return nil
@@ -541,7 +508,6 @@ func transfer(ctx context.Context, c *http.Client, url, etag, path string, start
 	if err != nil {
 		return err
 	}
-	// Reading one extra byte detects bodies that exceed their declared range.
 	buf := make([]byte, 64<<10)
 	var written int64
 	reader := io.LimitReader(res.Body, expected+1)
@@ -582,7 +548,7 @@ func transfer(ctx context.Context, c *http.Client, url, etag, path string, start
 	return nil
 }
 
-// contextReader makes large local hashes/assembly cancellable between IO blocks.
+// contextReader 在 ctx 取消后停止读取。
 type contextReader struct {
 	ctx    context.Context
 	reader io.Reader
@@ -593,13 +559,4 @@ func (r contextReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	return r.reader.Read(p)
-}
-
-// CanonicalPath resolves configured aliases for manifest/destination agreement.
-func CanonicalPath(root, path string) (string, error) {
-	p, err := Resolve(root, path)
-	if err != nil {
-		return "", err
-	}
-	return canonicalDestination(p)
 }

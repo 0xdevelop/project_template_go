@@ -1,4 +1,4 @@
-// Package test_ui provides the development-only API test console.
+// Package test_ui 提供开发测试台，只在 Debug 和 Test 模式使用。
 package test_ui
 
 import (
@@ -140,8 +140,6 @@ func LoadTestWeb() {
 			handleAPIDocPage(writer, request, webFS)
 		})
 
-		// dist 内存在的静态资源正常服务；其余路径与 API 侧一致返回 Home 中性空响应，
-		// 不输出 FileServer 默认的 "404 page not found" 反馈。
 		fileServer := http.FileServer(http.FS(webFS))
 		mux.Handle("/", http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			name := strings.TrimPrefix(path.Clean(request.URL.Path), "/")
@@ -217,10 +215,6 @@ func loadWebFS() (fs.FS, error) {
 	return fs.Sub(embeddedWeb, "web/dist")
 }
 
-func listen(bindAddress string, port int) (net.Listener, error) {
-	return net.Listen("tcp4", net.JoinHostPort(bindAddress, strconv.Itoa(port)))
-}
-
 const apiDocSourcePlaceholder = "{{API_DOC_SOURCES}}"
 
 // apiDocSource 是注入 docs 页的一份文档：一份不出页签，多份按顺序出页签。
@@ -230,9 +224,7 @@ type apiDocSource struct {
 	Markdown string `json:"markdown"`
 }
 
-// handleAPIDocPage 把对外方法文档注入 docs 页返回；对外不提供任何原始文件路由。
-// 文档内容在仓库 checkout 内优先读磁盘（编辑即生效），离仓运行时回落到随包 embed 的副本；
-// 任一失败路径与 API 侧一致，返回 Home 中性空响应，不输出任何提示信息。
+// handleAPIDocPage 返回带有接口文档的页面，webFS 是调试台的前端文件。
 func handleAPIDocPage(writer http.ResponseWriter, request *http.Request, webFS fs.FS) {
 	page, err := fs.ReadFile(webFS, "docs_api.html")
 	if err != nil {
@@ -247,7 +239,6 @@ func handleAPIDocPage(writer http.ResponseWriter, request *http.Request, webFS f
 		writer.WriteHeader(http.StatusOK)
 		return
 	}
-	// json.Marshal 生成合法 JS 字符串字面量并转义 <、>、&，注入 script 安全。
 	sourceLiteral, err := json.Marshal([]apiDocSource{{Key: "api", Label: "API 契约", Markdown: string(markdown)}})
 	if err != nil {
 		writer.WriteHeader(http.StatusOK)

@@ -1,10 +1,11 @@
 package config
 
 import (
-	"github.com/0xdevelop/project_template_go/common/resource"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/0xdevelop/project_template_go/common/resource"
 )
 
 func TestResourceConsentNotPersisted(t *testing.T) {

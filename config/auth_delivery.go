@@ -10,8 +10,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-// validateAuthDeliveryDocument rejects misspelled/legacy provider blocks instead of silently treating a misspelled email configuration as absent.
-// This is limited to auth routing/email/verification keys; no credentials or configuration values enter errors.
+// validateAuthDeliveryDocument 检查 auth_cfg 的键名和取值类型，ext 是带点的扩展名。错误里不含配置值。
 func validateAuthDeliveryDocument(buf []byte, ext string) error {
 	var document map[string]interface{}
 	var err error
@@ -94,7 +93,6 @@ func validateAuthDeliveryDocument(buf []byte, ext string) error {
 							return errors.New("auth_cfg.verification." + key + " must be a positive integer")
 						}
 					case json.Number:
-						// Preserve JSON number spelling: fractions/exponents are not silently converted to integer settings.
 						integer, err := number.Int64()
 						if err != nil || integer < 1 {
 							return errors.New("auth_cfg.verification." + key + " must be a positive integer")

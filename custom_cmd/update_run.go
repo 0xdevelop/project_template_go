@@ -38,7 +38,6 @@ func extractExactFile(zipPath, wantName, destPath string) error {
 	var found string
 	err = p.Walk(func(info *provider.FileInfo) error {
 		base := filepath.Base(info.Path)
-		// zip entries may use forward slashes; Base still works
 		if info.Mode.IsRegular() && base == wantName {
 			found = info.Path
 		}
@@ -366,7 +365,6 @@ func runRollback(opt updateOptions, app *config.ExtendApp) error {
 		return err
 	}
 
-	// Restore matching config backup if present: config.yaml.bak_<same-stamp>
 	stamp := strings.TrimPrefix(filepath.Base(src), app.AppName+".bak_")
 	configPath := app.AppConfigFilePath
 	if configPath == "" {

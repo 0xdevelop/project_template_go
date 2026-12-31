@@ -29,9 +29,7 @@ func validateArchive(a *TarSource) error {
 	return nil
 }
 
-// prepareTar is called under the canonical destination lock. The verified archive
-// cache sits beside its destination family; members of an archive share one payload and
-// one blob lock even when installer and daemon executables live in different dirs.
+// prepareTar 从 tar 中取出目标文件，调用前须持有目标文件的锁。
 func (p Preparer) prepareTar(ctx context.Context, dest string, f File, o Options) error {
 	a := f.Archive
 	if err := validateArchive(a); err != nil {
@@ -135,7 +133,6 @@ func (p Preparer) prepareTar(ctx context.Context, dest string, f File, o Options
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	// No-replace publication cannot overwrite configured existing files/symlinks.
 	if err = os.Link(complete, dest); err != nil {
 		return err
 	}

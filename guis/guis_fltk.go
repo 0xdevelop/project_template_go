@@ -82,7 +82,6 @@ func Run(ctx context.Context, cancel context.CancelFunc, title string) error {
 			status.SetLabel("系统托盘不可用，可从 Dock 恢复窗口。")
 		} else {
 			hideButton.Deactivate()
-			// 没有恢复入口时，让关窗提示用户最小化，避免窗口永久隐藏。
 			onClose = func() { status.SetLabel("系统托盘不可用，请使用系统最小化按钮。") }
 			onClose()
 		}

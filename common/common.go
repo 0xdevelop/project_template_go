@@ -3,15 +3,11 @@ package common
 import (
 	"context"
 	"fmt"
-	"net/http"
-	"os"
 	"os/signal"
 	"runtime"
 	"runtime/debug"
 	"strings"
-	"sync"
 	"syscall"
-	"time"
 
 	"github.com/0xdevelop/project_template_go/config"
 	"github.com/0xdevelop/xjbBox"
@@ -21,29 +17,7 @@ import (
 	"github.com/0xdevelop/xjbBox/xjb_time"
 )
 
-var (
-	globalTransport *http.Transport
-	initOnce        sync.Once
-)
-
-func GetGlobalHttpClient(requestTimeout time.Duration) *http.Client {
-	initOnce.Do(func() {
-		globalTransport = &http.Transport{
-			MaxIdleConns:          500,
-			MaxIdleConnsPerHost:   100,
-			IdleConnTimeout:       90 * time.Second,
-			TLSHandshakeTimeout:   requestTimeout,
-			ResponseHeaderTimeout: requestTimeout,
-			ExpectContinueTimeout: 1 * time.Second,
-		}
-	})
-	return &http.Client{
-		Transport: globalTransport,
-		Timeout:   requestTimeout,
-	}
-}
-
-// NotifyExitContext 在 INT、TERM、HUP、QUIT 到达时取消上下文。SIGKILL 不可捕获，不注册。
+// NotifyExitContext 返回收到退出信号时取消的上下文，用完调用返回的函数释放。
 func NotifyExitContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
 }
@@ -74,15 +48,8 @@ func LogDebugStartup(testMethods ...func()) {
 	}
 }
 
-func ExitApp() {
-	// 发送 os.Interrupt 信号以触发正常退出
-	p, _ := os.FindProcess(os.Getpid())
-	p.Signal(os.Interrupt)
-}
-
-// PanicHandler 统一 panic 兜底：输出富日志（时间/上下文/触发点/堆栈）。
-// args 接受任意个 string 作为上下文说明；额外传入一个 *error 时（如后台 Worker 需按 panic 落任务终态），
-// panic 会转为 error 写入该指针交还调用方。原有 PanicHandler() / PanicHandler("ctx") 调用形态不变。
+// PanicHandler 用 defer 调用，捕获 panic 并写入日志。
+// args 可传任意个 string 作为日志说明，再传一个 *error 可以取回 panic 转成的错误。
 func PanicHandler(args ...interface{}) {
 	err := recover()
 	if err != nil {
@@ -105,10 +72,8 @@ func PanicHandler(args ...interface{}) {
 		xjb_log.LogErrorf("发生时间: [%s]", at_time)
 		xjb_log.LogErrorf("错误信息: [%v]", err)
 
-		// 获取堆栈信息
 		stack := debug.Stack()
 
-		// 提取真正触发 panic 的方法、文件和行号
 		var methodName, fileName string
 		var lineNum int
 

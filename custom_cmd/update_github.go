@@ -51,7 +51,6 @@ func loadUpdateSettings(configPath string) (updateSettings, error) {
 			UpstreamURL string `yaml:"upstream_url"`
 		} `yaml:"update"`
 	}
-	// Minimal parse via line scan to avoid pulling GlobalConfig / logging.
 	lines := strings.Split(string(raw), "\n")
 	inUpdate := false
 	for _, line := range lines {

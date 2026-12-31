@@ -12,8 +12,7 @@ import (
 	"time"
 )
 
-// Controller exposes only operator-configured sets, never caller supplied URLs/paths.
-// Async work is owned by the existing task worker, not a goroutine in this package.
+// Controller 按集合名查询和准备资源。Root 必须是绝对路径，相对资源路径以它为准。
 type Controller struct {
 	Root string
 	Sets map[string]*Config
@@ -94,8 +93,7 @@ func (c Controller) persist(s Snapshot) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// Status is read-only. Progress is the last durable observation, not a claim that
-// an interrupted process is still alive. task.get remains the worker lifecycle truth.
+// Status 只读，返回集合状态和 Prepare 所需的 confirmation_token。进度是最近一次保存的值，不代表准备过程仍在运行。
 func (c Controller) Status(ctx context.Context, id string) (Snapshot, error) {
 	s := Snapshot{Set: id, State: "unsupported", UpdatedAt: time.Now().UTC()}
 	cfg, token, err := c.selected(id)
@@ -103,8 +101,6 @@ func (c Controller) Status(ctx context.Context, id string) (Snapshot, error) {
 		return s, err
 	}
 	s.Token = token
-	// During work return the last durable byte observation without rehashing every
-	// earlier multi-GB file on each poll. This does not assert process liveness.
 	if data, e := os.ReadFile(c.statePath(token)); e == nil {
 		var snapshot Snapshot
 		if e = json.Unmarshal(data, &snapshot); e != nil {
@@ -171,8 +167,7 @@ func (c Controller) Status(ctx context.Context, id string) (Snapshot, error) {
 	return s, nil
 }
 
-// Prepare only confirms this exact configured set fingerprint. A changed URL,
-// digest, destination (including symlink target) or options requires reconfirmation.
+// Prepare 下载并校验整个集合，confirmation 传 Status 返回的 token；配置变化后要重新获取。可并发调用，同一集合只会下载一次。
 func (c Controller) Prepare(ctx context.Context, id, confirmation string) (Snapshot, error) {
 	cfg, token, err := c.selected(id)
 	s := Snapshot{Set: id, Token: token, State: "awaiting_confirmation", UpdatedAt: time.Now().UTC()}
@@ -182,8 +177,6 @@ func (c Controller) Prepare(ctx context.Context, id, confirmation string) (Snaps
 	if confirmation == "" || confirmation != token {
 		return s, ErrConfirmationRequired
 	}
-	// Preflight the whole configured set before downloading its first file.
-	// A known-corrupt later file must not cause an earlier missing file to download.
 	allReady := true
 	for _, f := range cfg.Files {
 		if e := verifyContext(ctx, f.Path, f); e != nil {
@@ -205,8 +198,6 @@ func (c Controller) Prepare(ctx context.Context, id, confirmation string) (Snaps
 		s.State = "download_disabled"
 		return s, ErrDownloadDisabled
 	}
-	// Serialize snapshot ownership per set; file locks still coordinate aliases,
-	// other sets and other executables that share a physical destination.
 	if err = os.MkdirAll(filepath.Dir(c.statePath(token)), 0700); err != nil {
 		return s, err
 	}
@@ -215,7 +206,6 @@ func (c Controller) Prepare(ctx context.Context, id, confirmation string) (Snaps
 		return s, err
 	}
 	defer unlock()
-	// A preceding owner may already have completed the exact set.
 	ready := true
 	for _, f := range cfg.Files {
 		if e := verifyContext(ctx, f.Path, f); e != nil {

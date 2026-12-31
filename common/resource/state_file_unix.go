@@ -8,8 +8,7 @@ import (
 	"syscall"
 )
 
-// Internal staging files are not user resource aliases. Never follow a link,
-// truncate a shared inode, or block on a FIFO placed in a resumed staging dir.
+// openStateFile 打开内部暂存文件，软链接、多重硬链接和非普通文件返回错误。
 func openStateFile(name string, flags int) (*os.File, error) {
 	f, err := os.OpenFile(name, (flags&^os.O_TRUNC)|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
 	if err != nil {

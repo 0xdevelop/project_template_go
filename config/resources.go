@@ -8,8 +8,3 @@ func ConfiguredResourceSets() map[string]*resource.Config {
 	}
 	return GlobalConfig.ResourceCfg
 }
-
-// The template has no model-specific installed-code contract.
-func VerifyResourceRuntime(id string) error { return nil }
-
-func VerifyResourceRuntimeBinding(id, path string) error { return resource.ErrSetUnavailable }
