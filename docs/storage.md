@@ -24,8 +24,8 @@ storage_cfg:
 PostgreSQL 写在 `postgresql_cfg`，Redis 写在 `redis_cfg`，完整示例见 `example_files/config_example.yaml`。
 
 - 只写连接参数不会打开数据库。`primary` 选中的自动打开，还要同时打开其他库时，在那份配置里设 `enabled: true`，再用 `DBByType` 或 `Redis()` 取。
-- 已部署的 YAML 配置不用改。只有 `mysql_cfg` 的继续用 MySQL，写在 `storage_cfg.storage_mysql`、`storage_sqlite` 等位置的继续有效；同一种库两处都写时，以 `storage_cfg` 里的为准。
-- 两种情况要改：JSON、TOML 里的 `dbport` 要写成数字，不能带引号；除主库外还要用 `mysql_cfg` 那个库的，给 `mysql_cfg` 加 `enabled: true`，以前配了就会打开。
+- 已部署的配置一般不用改。只有 `mysql_cfg` 的继续用 MySQL，写在 `storage_cfg.storage_mysql`、`storage_sqlite` 等位置的继续有效；同一种库两处都写时，以 `storage_cfg` 里的为准。
+- 只有两种情况要改：JSON、TOML 里的 `dbport` 要写成数字，不能带引号；除主库外还要用 `mysql_cfg` 那个库的，给 `mysql_cfg` 加 `enabled: true`，以前配了就会打开。
 - `dbtimezone` 写 `UTC` 或 `Asia/Shanghai`，缺省为 UTC。
 - 账户、API key 和异步任务都存在主库。
 - MySQL 需要 8.0 以上。并发较高时设置 `connmaxopen`，并低于数据库自身的上限。
