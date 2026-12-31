@@ -112,6 +112,8 @@ class Release(unittest.TestCase):
         self.assertEqual(len({self.git(self.remote, "rev-parse", ref) for ref in ("main", version, "latest")}), 1)
         self.assertIn("feat: second", self.git(self.remote, "show", f"main:changelog/{version}.md"))
         self.assertEqual((self.state / version).read_text().strip(), "false")
+        self.assertNotRegex(self.git(self.remote, "show", f"main:changelog/{version}.md"), r"(?m) first$")  # 只写上次发版之后的
+        self.assertEqual(self.git(self.remote, "diff", "--name-only", "main^", "main").splitlines(), [f"changelog/{version}.md", "config/config.go"])
 
     def test_unchanged_prebuild_and_dry_run_commit_nothing(self):
         self.run_step(self.clone(), "prebuild", TARGET_OS="linux", TARGET_ARCH="x", LIB="1")
