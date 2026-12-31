@@ -35,7 +35,7 @@
 
 ## 存储
 
-- 程序固定存储由 `xjb_storage.Instance()` 管理，`main.go` 打开和关闭，业务用 `DB(ctx)`。换库只改 `storage_cfg.primary`，见 [`docs/storage.md`](docs/storage.md)。
+- 程序固定存储由 `xjb_storage.Instance()` 管理，`main.go` 打开和关闭，业务用 `DB(ctx)`。连接参数写在 `mysql_cfg`、`sqlite_cfg`、`postgresql_cfg`、`redis_cfg`，是全项目共用的独立配置，启动时传给存储。换库只改 `storage_cfg.primary`，见 [`docs/storage.md`](docs/storage.md)。
 - 2026-11-03 用户定：不再多选一，多个引擎可以同时打开，用 `primary` 指定唯一主库。
 - 2026-11-03 用户明确边界：「storage 是程序本身用的，ability 动态处理的那是基于 gtbox_xxx 新建的实体去实例化处理的」「像 gtbo_log 一样默认有全局，也能支持独立创建」。动态处理外部数据源时另建独立实例并自行关闭。
 - 业务表的 Go model 是唯一事实源，加进 `ability.Models()` 后启动时自动建表。账户、API key 和任务表由 SDK 管理，业务不直接读写。

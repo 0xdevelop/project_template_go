@@ -27,12 +27,9 @@ update:
 
 ## 升级到使用 xjbBox API SDK 的版本
 
-v0.0.26 及更早的实例升级前先确认两件事。升级命令只看服务能否重启，配置不合规时服务会反复退出，需要按日志改配置或执行 `rollback`。
+v0.0.26 及更早的实例升级前先通知 gRPC 客户端：服务名从 `<项目名>.api.v1.APIService` 改为 `xjb_api.v1.APIService`，需要同步更新。JSON-RPC、MCP 和 WebSocket 不受影响。
 
-- 配置里还有 `mysql_cfg` 的，先按[迁移说明](storage.md#从旧配置迁移)改成 `storage_cfg`。
-- 使用 gRPC 的客户端，服务名从 `<项目名>.api.v1.APIService` 改为 `xjb_api.v1.APIService`，需要同步更新。JSON-RPC、MCP 和 WebSocket 不受影响。
-
-账户、登录状态、API key 和任务沿用原来的表。
+数据库配置不用改，账户、登录状态、API key 和任务沿用原来的表。
 
 默认安装根是 `/project_template_go`，系统级单元在 `/etc/systemd/system`。升级或回退成功后执行 `systemctl restart project_template_go.service`（不带 `--user`），一般需要 root 或 sudo。
 

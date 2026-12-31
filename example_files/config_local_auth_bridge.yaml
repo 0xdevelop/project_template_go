@@ -9,31 +9,30 @@
 # 密钥材料归属 auth_cfg，按 auth_type 决定需要哪些：bridge 只需公钥（验签），
 # jwt 形态才涉及签发密钥。不要把公钥挂到 backend 等「连哪个服务」的配置域下——
 # 那与连接目标无关，IdP 换实现时也不该跟着搬家。
-storage_cfg: # 存储。enabled 为 true 的引擎会打开，可以同时开多个
-  storage_sqlite:
-    enabled: true
-    path: "./data/project_template_go.db"
-  storage_mysql:
-    enabled: false
-    dbname: "project_template_go"
-    dbuser: "project_template_go"
-    dbpwd: "project_template_go_pwd"
-    dbaddress: "127.0.0.1"
-    dbport: 3306
-  storage_postgresql:
-    enabled: false
-    dbname: "project_template_go"
-    dbuser: "project_template_go"
-    dbpwd: "project_template_go_pwd"
-    dbaddress: "127.0.0.1"
-    dbport: 5432
-    sslmode: "disable"
-  storage_redis:
-    enabled: false
-    addr: "127.0.0.1:6379"
-    password: ""
-    db_index: 0
-    database: false
+# 各数据库的连接参数，全项目共用。程序自身用哪个由 storage_cfg.primary 决定
+mysql_cfg:
+  dbname: "project_template_go"
+  dbuser: "project_template_go"
+  dbpwd: "project_template_go_pwd"
+  dbaddress: "127.0.0.1"
+  dbport: 3306
+sqlite_cfg:
+  path: "./data/project_template_go.db"
+postgresql_cfg:
+  dbname: "project_template_go"
+  dbuser: "project_template_go"
+  dbpwd: "project_template_go_pwd"
+  dbaddress: "127.0.0.1"
+  dbport: 5432
+  sslmode: "disable"
+redis_cfg:
+  enabled: false # true 时随程序启动打开
+  addr: "127.0.0.1:6379"
+  password: ""
+  db_index: 0
+  database: false
+storage_cfg: # 程序自身的存储
+  primary: "sqlite" # 换库只改这里：sqlite、mysql 或 postgresql
 api_cfg: # API configurations
   api_cfg_jsonRPC: # API configurations with JSON-RPC
     enabled: true
