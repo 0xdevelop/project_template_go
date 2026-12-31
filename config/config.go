@@ -26,7 +26,7 @@ import (
 
 const (
 	ProjectName             = "project_template_go"
-	ProjectVersion          = "v0.0.27"
+	ProjectVersion          = "v0.0.28"
 	ProjectBundleID         = "com.project_template_go.project_template_go"
 	APIKeyPrefix            = "key_" // 本项目签发的 API key 前缀，发布后不要改，否则已签发的 key 全部失效
 	OnlineUpdateUpstreamURL = "https://github.com/0xdevelop/project_template_go/releases/latest/download/project_template_go_linux_{arch}_release_{version}.zip"
