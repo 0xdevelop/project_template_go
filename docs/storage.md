@@ -32,7 +32,7 @@ PostgreSQL 写在 `postgresql_cfg`，Redis 写在 `redis_cfg`，完整示例见 
 
 ## 功能域各用自己的实例
 
-默认的 `Instance()` 给程序自身和 API 服务用。某个功能域需要隔离时，另建一个实例，同名表不会冲突，关闭或换库也只影响自己：
+默认的 `Instance()` 给程序自身和 API 服务用。某个功能域需要隔离时，另建一个实例连自己的库，同名表不会冲突，关闭或换库也只影响自己：
 
 ```go
 mysqlCfg := *config.GlobalConfig.MysqlCfg // 复制一份再改，不影响其他使用者
@@ -45,9 +45,12 @@ defer orderStorage.Close()
 ```
 
 - 数量不限，同一种数据库可以开多个，也可以混用不同数据库。连接参数差别较大时，在 `FileConfig` 里再加一份同类型的配置，例如 `order_mysql_cfg`。
+- 连接池属于数据库，不属于实例。配置相同的实例共用一个连接池，`connmaxopen` 对它们合计生效，最后一个关闭时才断开。
 - 实例在程序启动时建好、退出时关闭，不要每次调用都新建。
+- 一个事务里只用这个事务的句柄。中途再用别的实例访问同一个库，会等待自己占着的锁或连接。
 - 该功能域的表用自己的 `DB(ctx)` 执行 `AutoMigrate`，不加进 `ability.Models()`。
-- 共用一个 Redis 时用 `prefix` 区分。同一个 SQLite 文件只开一个实例。
+- 一个程序用一个 Redis `prefix`，功能域之间用键名区分，例如 `order:123`。
+- SQLite 的事务一开始就排队拿写锁，多个协程或实例同时写时会等待，不会直接报 `database is locked`。等待上限默认 5 秒，可在路径后加 `?_busy_timeout=毫秒数` 调整。
 
 ## 外部数据源
 
