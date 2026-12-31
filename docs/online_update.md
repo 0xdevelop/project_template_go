@@ -29,7 +29,7 @@ update:
 
 v0.0.26 及更早的实例升级前先通知 gRPC 客户端：服务名从 `<项目名>.api.v1.APIService` 改为 `xjb_api.v1.APIService`，需要同步更新。JSON-RPC、MCP 和 WebSocket 不受影响。
 
-数据库配置不用改，账户、登录状态、API key 和任务沿用原来的表。
+YAML 里的数据库配置一般不用改，[两种例外](storage.md#切换数据库)除外。账户、登录状态、API key 和任务沿用原来的表。
 
 默认安装根是 `/project_template_go`，系统级单元在 `/etc/systemd/system`。升级或回退成功后执行 `systemctl restart project_template_go.service`（不带 `--user`），一般需要 root 或 sudo。
 
