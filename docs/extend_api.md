@@ -71,6 +71,7 @@ API key 前缀是 `config/config.go` 的 `APIKeyPrefix`，实例化时由 `new_p
 | 知道是谁在调用 | `xjb_api_services.Caller(ctx)`，同步和异步通用 |
 | 返回业务失败 | `&xjb_api_services.XJBAPIError{Code: 20001, Message: "…"}`，错误码从 20000 开始 |
 | 读写数据库 | `xjb_storage.Instance().DB(ctx)` |
+| 功能域用独立的库 | `xjb_storage.New(...)`，见[功能域各用自己的实例](storage.md#功能域各用自己的实例) |
 | 新建业务表 | 把模型加进 `ability/ability.go` 的 `Models()` |
 | 上报异步进度 | `xjb_api_services.AsyncTask(ctx).UpdateProgress(ctx, 50, "…")` |
 | 所有方法执行完统一做点事 | 在 `api/api.go` 的 `Options` 里设 `BeforeReturn` |
