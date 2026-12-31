@@ -2,7 +2,7 @@
 # 用法：requeue.sh，参数由环境变量传入。
 #   GITHUB_REPOSITORY、RUN_ID、RUN_ATTEMPT  刚结束的那次运行
 #   MAX_ATTEMPTS   总尝试次数上限，缺省 8
-#   PICKUP_SECONDS 自建 runner 多久没接就换回官方，缺省 300
+#   PICKUP_SECONDS 自建 runner 多久没接就换回官方，缺省 900
 #   REQUIRE_HEAD   为 true 时，分支已有新提交就不再重跑
 # 只处理“没有排到 runner”的失败，机制说明见 docs/runner.md。
 set -euo pipefail
@@ -10,7 +10,7 @@ set -euo pipefail
 repo="repos/$GITHUB_REPOSITORY"
 run="$repo/actions/runs/$RUN_ID"
 max=${MAX_ATTEMPTS:-8}
-pickup=${PICKUP_SECONDS:-300}
+pickup=${PICKUP_SECONDS:-900}
 poll=${POLL_SECONDS:-10}
 
 retry() {
