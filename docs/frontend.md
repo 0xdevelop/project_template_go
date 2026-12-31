@@ -38,7 +38,7 @@ GoLand 共享 Run/Debug 配置和 `build.sh` 均在 Go 编译前构建 `frontend
 ./gen_frontend.sh && go run .
 ```
 
-`gen_frontend.sh` 构建 `frontend` 下所有带 `package.json` 的目录，新增页面时不用改脚本。
+`gen_frontend.sh` 只汇总调用各页面的脚本：`gen_frontend_page.sh` 构建 `frontend` 自身的页面，`gen_test_ui.sh` 构建 `frontend/test_ui`。也可以单独运行其中一个。新增页面时加一个 `gen_*.sh`，再在 `gen_frontend.sh` 里加一行调用。
 
 共享配置中的 `NpmBeforeRunTask` 是 JetBrains 固定任务标识，两个构建任务均通过 `package-manager: bun` 明确使用 Bun。GoLand 的构建输出位于启动前任务控制台；服务启动日志中的 `Frontend Run On` 仅在 `frontend_cfg.enabled` 时出现。
 
