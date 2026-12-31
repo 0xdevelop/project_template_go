@@ -1,5 +1,5 @@
 #!/bin/bash
-# 构建 frontend 和 frontend/test_ui 两个页面的嵌入资源。
+# 构建 frontend 下的所有页面：每个带 package.json 的目录各执行一次 bun run build。
 set -e
 
 project_path=$(cd "$(dirname "$0")" && pwd)
@@ -13,10 +13,12 @@ fi
 
 mkdir -p "${bun_tmp_path}" "${bun_cache_path}"
 
-for web_path in frontend/test_ui/web frontend; do
+cd "${project_path}"
+web_paths=$(find frontend \( -name node_modules -o -name dist \) -prune -o -name package.json -exec dirname {} \; | sort)
+for web_path in ${web_paths}; do
     echo "build ${web_path}"
     (
-        cd "${project_path}/${web_path}"
+        cd "${web_path}"
         TMPDIR="${bun_tmp_path}" \
         BUN_INSTALL_CACHE_DIR="${bun_cache_path}" \
         XDG_CACHE_HOME="${bun_cache_path}" \
