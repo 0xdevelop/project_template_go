@@ -42,11 +42,10 @@ function install() {
         fi
         cp -f "${SCRIPT_DIR}/${APP_NAME}" "${APP_DIR}/${APP_NAME}"
 
-        # configure file
-        if [[ -f "${APP_DIR}/conf/${configFIleName}" ]]; then
-            mv "${APP_DIR}/conf/${configFIleName}" "${APP_DIR}/conf/${configFIleName}.bak_${TIMESTAMP}"
+        # configure file，已有配置保留不动
+        if [[ ! -f "${APP_DIR}/conf/${configFIleName}" ]]; then
+            cp -f ${SCRIPT_DIR}/conf/${configFIleName} ${APP_DIR}/conf/${configFIleName}
         fi
-        cp -f ${SCRIPT_DIR}/conf/${configFIleName} ${APP_DIR}/conf/${configFIleName}
 
         # install systemd file to SYSTEMD_PATH and restart service
         service_file=${SCRIPT_DIR}/${APP_NAME}.service
