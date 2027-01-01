@@ -14,17 +14,6 @@ if dpkg-query --search "${APP_DIR}/${APP_NAME}" >/dev/null 2>&1; then
 fi
 
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
-PARENT_DIR=$(dirname ${SCRIPT_DIR})
-
-echo parent dir is:$PARENT_DIR
-
-function clear_install_files() {
-    if [ -d "${PARENT_DIR}" ]; then
-        find "${PARENT_DIR}" -type f -name "${APP_NAME}*" -exec rm -f {} \;
-        find "${PARENT_DIR}" -type d -name "${APP_NAME}*" -empty -delete
-        rm -rf ${SCRIPT_DIR}
-    fi
-}
 
 function install() {
 
@@ -141,13 +130,13 @@ echo "======================================================================"
 read -p "$(echo -e "place choose [1-3]：")" choose
 case $choose in
 1)
-    install && wait && clear_install_files
+    install
     ;;
 2)
-    updateBinary && wait && clear_install_files
+    updateBinary
     ;;
 3)
-    uninstall && wait && clear_install_files
+    uninstall
     ;;
 *)
     echo "Input error, please try again!"
