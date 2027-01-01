@@ -101,10 +101,6 @@ func binaryBackupPath(dir, appName string, t time.Time) string {
 	return uniquePath(filepath.Join(dir, appName+".bak_"+backupTimestamp(t)))
 }
 
-func configBackupPath(configPath string, t time.Time) string {
-	return uniquePath(configPath + ".bak_" + backupTimestamp(t))
-}
-
 func listBinaryBackups(dir, appName string) ([]string, error) {
 	pattern := filepath.Join(dir, appName+".bak_*")
 	matches, err := filepath.Glob(pattern)

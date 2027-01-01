@@ -33,7 +33,7 @@ v0.0.26 及更早的实例升级前先通知 gRPC 客户端：服务名从 `<项
 
 默认安装根是 `/project_template_go`，系统级单元在 `/etc/systemd/system`。升级或回退成功后执行 `systemctl restart project_template_go.service`（不带 `--user`），一般需要 root 或 sudo。
 
-下载后按 release 资产的 sha256 校验，失败不改安装目录。包内只取文件名恰好等于程序名的那个文件。当前二进制先复制为 `project_template_go.bak_<时间戳>`，再写入新文件。配置缺 `update` 项时，先备份 `config.yaml.bak_<时间戳>`，再只补缺失项。`rollback` 默认用时间戳最新的备份；也可指定备份文件名。回退前会再留一份当前二进制的新备份。旧备份不会自动删除。
+下载后按 release 资产的 sha256 校验，失败不改安装目录。包内只取文件名恰好等于程序名的那个文件。当前二进制先复制为 `project_template_go.bak_<时间戳>`，再写入新文件。升级和回退都不改 `config.yaml`，缺少的 `update` 项按上面的默认值处理。`rollback` 默认用时间戳最新的备份；也可指定备份文件名。回退前会再留一份当前二进制的新备份。旧备份不会自动删除。
 
 本地菜单 2 仍用于已经下载好的发布包，备份名相同。
 
@@ -53,13 +53,10 @@ flowchart TD
   verify -->|失败| leave[安装目录不动并退出]
   verify -->|通过| extract[解出同名二进制到缓存]
   extract --> bakBin[当前二进制备份为 bak_时间戳]
-  bakBin --> cfgMiss{配置缺 update 项?}
-  cfgMiss -->|是| bakCfg[备份 config.yaml 后只补缺失项]
-  cfgMiss -->|否| replace
-  bakCfg --> replace[替换安装目录二进制]
-  replace -->|失败| restore1[恢复二进制与配置备份]
+  bakBin --> replace[替换安装目录二进制]
+  replace -->|失败| restore1[恢复二进制备份]
   replace -->|成功| restart[systemctl restart 不带 --user]
-  restart -->|失败| restore2[恢复二进制与配置备份]
+  restart -->|失败| restore2[恢复二进制备份]
   restart -->|成功| done([完成])
 ```
 
@@ -69,10 +66,7 @@ flowchart TD
   pick --> confirm{已 -y 或终端确认 yes?}
   confirm -->|否| cancel[退出]
   confirm -->|是| safety[当前二进制再备份一份]
-  safety --> cfgRestore{存在同戳 config 备份?}
-  cfgRestore -->|是| bakCfg[先备份当前配置再还原]
-  cfgRestore -->|否| repl
-  bakCfg --> repl[用备份替换二进制]
+  safety --> repl[用备份替换二进制]
   repl -->|失败| keep[保留当前并退出]
   repl -->|成功| restart[systemctl restart 不带 --user]
   restart -->|失败| undo[恢复回退前二进制]

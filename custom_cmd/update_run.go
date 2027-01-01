@@ -86,106 +86,6 @@ func extractOptionalService(zipPath, serviceName, destPath string) (bool, error)
 	return true, nil
 }
 
-func migrateUpdateConfig(configPath, defaultURL string, t time.Time) (bak string, err error) {
-	raw, err := os.ReadFile(configPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
-		return "", err
-	}
-	text := string(raw)
-	hasSection := false
-	hasType := false
-	hasURL := false
-	lines := strings.Split(text, "\n")
-	inUpdate := false
-	for _, line := range lines {
-		trim := strings.TrimSpace(line)
-		if !inUpdate {
-			if trim == "update:" || strings.HasPrefix(trim, "update:") {
-				hasSection = true
-				inUpdate = true
-			}
-			continue
-		}
-		if len(line) > 0 && line[0] != ' ' && line[0] != '\t' && !strings.HasPrefix(trim, "#") {
-			break
-		}
-		key, _, ok := strings.Cut(trim, ":")
-		if !ok {
-			continue
-		}
-		switch strings.TrimSpace(key) {
-		case "update_type":
-			hasType = true
-		case "upstream_url":
-			hasURL = true
-		}
-	}
-	if hasSection && hasType && hasURL {
-		fmt.Println("config update section complete; leave config unchanged")
-		return "", nil
-	}
-
-	var b strings.Builder
-	emitted := false
-	emitMissing := func() {
-		if !hasType {
-			b.WriteString("  update_type: \"github-release\"\n")
-		}
-		if !hasURL {
-			b.WriteString("  upstream_url: \"" + defaultURL + "\"\n")
-		}
-	}
-	inUpdate = false
-	for _, line := range lines {
-		trim := strings.TrimSpace(line)
-		if !inUpdate {
-			if trim == "update:" || strings.HasPrefix(trim, "update:") {
-				inUpdate = true
-				emitted = true
-				b.WriteString(line)
-				b.WriteByte('\n')
-				emitMissing()
-				continue
-			}
-			b.WriteString(line)
-			b.WriteByte('\n')
-			continue
-		}
-		if len(line) > 0 && line[0] != ' ' && line[0] != '\t' && !strings.HasPrefix(trim, "#") {
-			inUpdate = false
-			b.WriteString(line)
-			b.WriteByte('\n')
-			continue
-		}
-		b.WriteString(line)
-		b.WriteByte('\n')
-	}
-	if !emitted {
-		if !strings.HasSuffix(b.String(), "\n") {
-			b.WriteByte('\n')
-		}
-		b.WriteString("update:\n")
-		emitMissing()
-	}
-	newText := b.String()
-	if newText == text {
-		return "", nil
-	}
-	bak = configBackupPath(configPath, t)
-	if err := copyFile(configPath, bak, 0644); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(configPath, []byte(newText), 0644); err != nil {
-		_ = copyFile(bak, configPath, 0644)
-		return bak, err
-	}
-	fmt.Printf("config backed up to %s; missing update keys filled\n", bak)
-	return bak, nil
-}
-
 func systemUnitPath(appName string) string {
 	if v := strings.TrimSpace(os.Getenv("PROJECT_TEMPLATE_GO_SYSTEMD_PATH")); v != "" {
 		return filepath.Join(v, appName+".service")
@@ -300,11 +200,6 @@ func runUpdate(opt updateOptions, app *config.ExtendApp) error {
 		return err
 	}
 
-	cfgBak, err := migrateUpdateConfig(configPath, settings.UpstreamURL, now)
-	if err != nil {
-		return err
-	}
-
 	unitPath := systemUnitPath(app.AppName)
 	unitUpdated, err := extractOptionalService(zipPath, app.AppName+".service", unitPath)
 	if err != nil {
@@ -315,9 +210,6 @@ func runUpdate(opt updateOptions, app *config.ExtendApp) error {
 	fmt.Printf("install new binary -> %s\n", exe)
 	if err := replaceExecutable(candidate, exe); err != nil {
 		_ = copyFile(bak, exe, 0755)
-		if cfgBak != "" {
-			_ = copyFile(cfgBak, configPath, 0644)
-		}
 		return fmt.Errorf("replace binary failed, restored backup: %w", err)
 	}
 
@@ -327,9 +219,6 @@ func runUpdate(opt updateOptions, app *config.ExtendApp) error {
 	if err := restartService(app.AppName); err != nil {
 		fmt.Printf("restart failed; restoring binary from %s\n", bak)
 		_ = copyFile(bak, exe, 0755)
-		if cfgBak != "" {
-			_ = copyFile(cfgBak, configPath, 0644)
-		}
 		return err
 	}
 	fmt.Printf("update done: %s -> %s; backup %s\n", app.Version, info.TagName, filepath.Base(bak))
@@ -363,24 +252,6 @@ func runRollback(opt updateOptions, app *config.ExtendApp) error {
 	fmt.Printf("save current %s -> %s\n", exe, safety)
 	if err := copyFile(exe, safety, 0755); err != nil {
 		return err
-	}
-
-	stamp := strings.TrimPrefix(filepath.Base(src), app.AppName+".bak_")
-	configPath := app.AppConfigFilePath
-	if configPath == "" {
-		configPath = filepath.Join(appDir, "conf", "config.yaml")
-	}
-	cfgCandidate := configPath + ".bak_" + stamp
-	if st, err := os.Stat(cfgCandidate); err == nil && !st.IsDir() {
-		cfgSafety := configBackupPath(configPath, now)
-		fmt.Printf("save current config -> %s\n", cfgSafety)
-		if err := copyFile(configPath, cfgSafety, 0644); err != nil {
-			return err
-		}
-		fmt.Printf("restore config %s\n", cfgCandidate)
-		if err := copyFile(cfgCandidate, configPath, 0644); err != nil {
-			return err
-		}
 	}
 
 	fmt.Printf("restore binary %s -> %s\n", src, exe)

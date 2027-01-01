@@ -47,38 +47,6 @@ func TestResolveUpstreamURL(t *testing.T) {
 	}
 }
 
-func TestMigrateUpdateConfig(t *testing.T) {
-	dir := t.TempDir()
-	cfg := filepath.Join(dir, "config.yaml")
-	raw := "storage_cfg:\n  driver: sqlite\n"
-	if err := os.WriteFile(cfg, []byte(raw), 0644); err != nil {
-		t.Fatal(err)
-	}
-	bak, err := migrateUpdateConfig(cfg, "https://example/{version}.zip", time.Date(2026, 12, 11, 12, 0, 0, 0, time.Local))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bak == "" {
-		t.Fatal("expected config backup")
-	}
-	out, err := os.ReadFile(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := string(out)
-	if !containsAll(s, "update:", "update_type:", "upstream_url:") {
-		t.Fatalf("missing update keys:\n%s", s)
-	}
-	// second run should not change
-	bak2, err := migrateUpdateConfig(cfg, "https://example/{version}.zip", time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bak2 != "" {
-		t.Fatalf("expected no second backup, got %s", bak2)
-	}
-}
-
 func TestParseDigestAndVerify(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "f.bin")
@@ -93,27 +61,6 @@ func TestParseDigestAndVerify(t *testing.T) {
 	if err := verifySHA256File(p, "sha256:deadbeef"); err == nil {
 		t.Fatal("expected mismatch")
 	}
-}
-
-func containsAll(s string, parts ...string) bool {
-	for _, p := range parts {
-		if !stringContains(s, p) {
-			return false
-		}
-	}
-	return true
-}
-
-func stringContains(s, sub string) bool {
-	return len(s) >= len(sub) && (s == sub || len(sub) == 0 ||
-		(len(s) > 0 && (func() bool {
-			for i := 0; i+len(sub) <= len(s); i++ {
-				if s[i:i+len(sub)] == sub {
-					return true
-				}
-			}
-			return false
-		})()))
 }
 
 func TestConfirmNoTerminalWithoutYes(t *testing.T) {
