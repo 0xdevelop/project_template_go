@@ -51,10 +51,20 @@ function install() {
     fi
 }
 
-# If a later update step fails, restore the files replaced in this invocation.
-# Only start the previous service when that restore completed.
+# systemctl restart 在进程拉起后就返回，等到进程开始监听端口才算启动成功，最多等 60 秒。
+function wait_service() {
+    local i pid
+    for ((i = 0; i < 60; i++)); do
+        systemctl is-active --quiet "${APP_NAME}.service" || return 1
+        pid=$(systemctl show -p MainPID --value "${APP_NAME}.service")
+        if ss -Hltnp | grep -q "pid=${pid},"; then return 0; fi
+        sleep 1
+    done
+    return 1
+}
+
+# 换回本次替换掉的程序和 systemd 单元，并重新启动旧版。
 function restore_previous_update() {
-    local restart_old=$1
     if [[ -n "${BINARY_BAK:-}" && -f "${BINARY_BAK}" ]]; then
         mv -f "${BINARY_BAK}" "${APP_DIR}/${APP_NAME}"
         BINARY_BAK=""
@@ -64,9 +74,7 @@ function restore_previous_update() {
         UNIT_BAK=""
         systemctl daemon-reload
     fi
-    if [[ "${restart_old}" == "start" ]]; then
-        systemctl start "${APP_NAME}.service"
-    fi
+    systemctl restart "${APP_NAME}.service"
 }
 
 function updateBinary() {
@@ -74,31 +82,39 @@ function updateBinary() {
     if [ -z $flag ]; then
         echo "input error" && exit 1
     elif [ "$flag" = "yes" -o "$flag" = "ye" -o "$flag" = "y" ]; then
-        # update binary
+        service_file=${SCRIPT_DIR}/${APP_NAME}.service
+        if [[ ! -f "${SCRIPT_DIR}/${APP_NAME}" || ! -f "${service_file}" ]]; then
+            echo "installation file error"
+            exit 1
+        fi
+
+        # backup binary and systemd service
         TIMESTAMP=$(date +"%Y-%m-%d_%H-%M-%S")
         BINARY_BAK=""
         UNIT_BAK=""
         systemctl stop "${APP_NAME}.service"
+        if [[ -f "${SYSTEMD_PATH}/${APP_NAME}.service" ]]; then
+            UNIT_BAK="${SYSTEMD_PATH}/${APP_NAME}.service.bak_${TIMESTAMP}"
+            cp -f "${SYSTEMD_PATH}/${APP_NAME}.service" "${UNIT_BAK}"
+        fi
         if [[ -f "${APP_DIR}/${APP_NAME}" ]]; then
             BINARY_BAK="${APP_DIR}/${APP_NAME}.bak_${TIMESTAMP}"
             mv "${APP_DIR}/${APP_NAME}" "${BINARY_BAK}"
         fi
-        cp -f "${SCRIPT_DIR}/${APP_NAME}" "${APP_DIR}/${APP_NAME}"
 
-        # update systemd service
-        service_file=${SCRIPT_DIR}/${APP_NAME}.service
-        if [[ -f "${service_file}" ]]; then
-            if [[ -f "${SYSTEMD_PATH}/${APP_NAME}.service" ]]; then
-                UNIT_BAK="${SYSTEMD_PATH}/${APP_NAME}.service.bak_${TIMESTAMP}"
-                cp -f "${SYSTEMD_PATH}/${APP_NAME}.service" "${UNIT_BAK}"
+        # update binary and systemd service
+        if ! { cp -f "${SCRIPT_DIR}/${APP_NAME}" "${APP_DIR}/${APP_NAME}" &&
+            cp -f "${service_file}" "${SYSTEMD_PATH}" &&
+            systemctl daemon-reload &&
+            systemctl restart "${APP_NAME}.service" &&
+            wait_service; }; then
+            echo "${APP_NAME} 新版没有启动成功，正在恢复旧版。原因见 journalctl -u ${APP_NAME}" >&2
+            if restore_previous_update && wait_service; then
+                echo "已恢复旧版并正常运行" >&2
+            else
+                echo "旧版也没有启动成功，请检查日志" >&2
             fi
-            cp -f "${service_file}" "${SYSTEMD_PATH}"
-            systemctl daemon-reload
-            if ! systemctl restart "${APP_NAME}.service"; then
-                echo "update start failed; restoring previous ${APP_NAME} binary and unit"
-                restore_previous_update start
-                exit 1
-            fi
+            exit 1
         fi
     fi
 }

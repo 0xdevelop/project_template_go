@@ -1,87 +1,68 @@
 #!/bin/bash
-# Isolated fixture for updateBinary restore. Does not touch host systemd or /project_template_go.
+# 在临时目录里检查安装脚本：保留已有配置，不删安装目录以外的文件，新版起不来时恢复旧版。
+# 只替换安装路径，systemctl、ss 和 dpkg-query 用假的，不碰本机服务。
 set -euo pipefail
-repo=$(cd "$(dirname "$0")/.." && pwd)
-cd "$repo"
-out="${TEST_OUT:-${repo}/tmp/install-update-restore-fixture}"
-rm -rf "$out"
-app_root="$out/root/project_template_go"
-systemd_dir="$out/root/etc/systemd/system"
-pkg="$out/pkg"
-bindir="$out/bin"
-mkdir -p "$app_root" "$systemd_dir" "$pkg/conf" "$bindir" "$out/root/tmp"
+cd "$(dirname "$0")/.."
+name=project_template_go
+mkdir -p tmp
+work=$(mktemp -d "$PWD/tmp/install-check.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/bin"
+export PATH="$work/bin:$PATH" WORK="$work"
 
-printf 'old-binary\n' > "$app_root/project_template_go"
-chmod a+x "$app_root/project_template_go"
-printf 'old-unit\n' > "$systemd_dir/project_template_go.service"
-printf 'new-binary\n' > "$pkg/project_template_go"
-chmod a+x "$pkg/project_template_go"
-printf 'new-unit\n' > "$pkg/project_template_go.service"
-printf 'example: true\n' > "$pkg/conf/config.yaml"
-cp -f example_files/install_project_template_go.sh "$pkg/install_project_template_go.sh"
-chmod a+x "$pkg/install_project_template_go.sh"
-
-cat > "$bindir/systemctl" <<'CTL'
+printf '#!/bin/bash\nexit 1\n' > "$work/bin/dpkg-query"
+printf '#!/bin/bash\necho "LISTEN users:((\\"app\\",pid=42,fd=3))"\n' > "$work/bin/ss"
+# 和真实的 systemctl 一样，restart 拉起进程就返回成功；内容为 broken 的程序随后退出。
+cat > "$work/bin/systemctl" <<'CTL'
 #!/bin/bash
-set -euo pipefail
-log=/project_template_go/systemctl-fixture.log
-printf '%s\n' "$*" >> "$log"
-if [[ "${1:-}" == restart && -f /project_template_go/fail-restart ]]; then
-  exit 1
-fi
-exit 0
+case "$1" in
+    is-active) ! grep -q broken "$WORK/app/project_template_go" ;;
+    show) echo 42 ;;
+    *) echo "$*" >> "$WORK/systemctl.log" ;;
+esac
 CTL
-chmod a+x "$bindir/systemctl"
-: > "$app_root/fail-restart"
+chmod +x "$work/bin/"*
 
-binds=(
-  --unshare-net --tmpfs /
-  --dev /dev --proc /proc
-  --tmpfs /tmp
-  --ro-bind /usr /usr
-  --ro-bind /bin /bin
-  --ro-bind /lib /lib
-  --bind "$app_root" /project_template_go
-  --bind "$systemd_dir" /etc/systemd/system
-  --bind "$pkg" /opt/pkg
-  --bind "$bindir" /fixture-bin
-  --chdir /opt/pkg
-  --setenv PATH /fixture-bin:/usr/bin:/bin
-  --setenv HOME /tmp
-)
-if [[ -d /lib64 ]]; then binds+=(--ro-bind /lib64 /lib64); fi
-if [[ -d /sbin ]]; then binds+=(--ro-bind /sbin /sbin); fi
+# 用法：run <新程序内容> <菜单输入>。别处的同名数据和解压目录放在一起，模拟解压到主目录。
+run() {
+    rm -rf "$work/app" "$work/systemd" "$work/home"
+    mkdir -p "$work/app/conf" "$work/app/data" "$work/systemd" "$work/home/other/data" "$work/home/$name/conf"
+    echo old > "$work/app/$name"
+    echo mine > "$work/app/conf/config.yaml"
+    echo data | tee "$work/app/data/$name.db" > "$work/home/other/data/$name.db"
+    echo old > "$work/systemd/$name.service"
+    echo "$1" > "$work/home/$name/$name"
+    echo new > "$work/home/$name/$name.service"
+    echo example > "$work/home/$name/conf/config.yaml"
+    sed -e "s|^APP_DIR=.*|APP_DIR=$work/app|" -e "s|^SYSTEMD_PATH=.*|SYSTEMD_PATH=$work/systemd|" \
+        "example_files/install_$name.sh" > "$work/home/$name/install.sh"
+    : > "$work/systemctl.log"
+    status=0
+    printf "$2" | bash "$work/home/$name/install.sh" > "$work/output.log" 2>&1 || status=$?
+}
+# 用法：expect <文件> <内容>
+expect() {
+    if [[ $(cat "$work/$1" 2>/dev/null) != "$2" ]]; then
+        echo "${case_name}：$1 应为 $2" >&2
+        cat "$work/output.log" >&2
+        exit 1
+    fi
+}
+unchanged() {
+    expect app/conf/config.yaml mine
+    expect "app/data/$name.db" data
+    expect "home/other/data/$name.db" data
+    expect "home/$name/conf/config.yaml" example
+}
 
-set +e
-bwrap "${binds[@]}" bash -c 'printf "2\nyes\n" | bash ./install_project_template_go.sh' \
-  >"$out/installer.log" 2>&1
-rc=$?
-set -e
-{
-  echo "fixture_only=true"
-  echo "host_root_install=false"
-  echo "installer_exit=$rc"
-  echo "binary=$(tr -d '\n' < "$app_root/project_template_go")"
-  echo "unit=$(tr -d '\n' < "$systemd_dir/project_template_go.service")"
-  echo "start_requested=$(grep -cx 'start project_template_go.service' "$app_root/systemctl-fixture.log" || true)"
-  echo "restart_requested=$(grep -cx 'restart project_template_go.service' "$app_root/systemctl-fixture.log" || true)"
-} > "$out/result.txt"
+case_name='重复安装'; run new '1\n'
+unchanged; expect "app/$name" new; [[ $status == 0 ]]
 
-ok=1
-[[ "$rc" -eq 1 ]] || ok=0
-grep -qx old-binary "$app_root/project_template_go" || ok=0
-grep -qx old-unit "$systemd_dir/project_template_go.service" || ok=0
-grep -qx 'start project_template_go.service' "$app_root/systemctl-fixture.log" || ok=0
-grep -qx 'restart project_template_go.service' "$app_root/systemctl-fixture.log" || ok=0
-if grep -q 'update start failed; restoring previous project_template_go binary and unit' "$out/installer.log"; then
-  :
-else
-  ok=0
-fi
-if [[ "$ok" -ne 1 ]]; then
-  echo "template update restore fixture FAILED" >&2
-  cat "$out/result.txt" >&2
-  exit 1
-fi
-echo "template update restore fixture PASS"
-cat "$out/result.txt"
+case_name='升级'; run new '2\nyes\n'
+unchanged; expect "app/$name" new; expect "systemd/$name.service" new; [[ $status == 0 ]]
+
+case_name='新版启动后退出'; run broken '2\nyes\n'
+unchanged; expect "app/$name" old; expect "systemd/$name.service" old
+[[ $status != 0 && $(tail -n1 "$work/systemctl.log") == "restart $name.service" ]] || { echo "${case_name}：应报错并重新启动旧版" >&2; exit 1; }
+
+echo '安装脚本检查通过'
