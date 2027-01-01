@@ -9,6 +9,8 @@ cd "$(dirname "$0")"
 # 本仓配置
 config='config/config.go'   # 版本号所在文件
 key='ProjectVersion'        # 版本号的键
+sync=''                     # 把版本号同步到其他文件的脚本，没有就留空
+sync_files=''               # 它会改的文件，和版本号一起提交
 
 # 在本机直接执行时，走完整的发版流程
 if [[ -z ${GITHUB_ACTIONS:-} ]]; then exec ./release.sh "$@"; fi
@@ -17,12 +19,24 @@ pattern="(${key}\"?[[:space:]]*[:=][[:space:]]*\")(v[0-9]+\.[0-9]+\.[0-9]+)\""
 current=$(sed -nE "s/^.*$pattern.*/\2/p" "$config")
 [[ $current =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$config 里读不到唯一的版本号" >&2; exit 1; }
 
+# 除了版本号所在文件和 sync_files，还有哪些文件有改动
+others() {
+    local file skip=()
+    for file in "$config" $sync_files; do skip+=(":(exclude)$file"); done
+    git status --porcelain --untracked-files=all -- . "${skip[@]}"
+}
+
 set_version() {
     [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $1 != "$current" &&
         $(printf '%s\n' "$current" "$1" | sort -V | tail -1) == "$1" ]] ||
         { echo "版本号格式应为 vX.Y.Z，且高于 $current" >&2; exit 2; }
     sed -E "s/$pattern/\1$1\"/" "$config" > "$config.new"
     mv "$config.new" "$config"
+    [[ -n $sync ]] || return 0
+    local before
+    before=$(others)
+    bash $sync
+    [[ $(others) == "$before" ]] || { echo "$sync 改了 sync_files 以外的文件：" >&2; others >&2; exit 1; }
 }
 
 case "${1:-}" in
@@ -41,7 +55,7 @@ case "${1:-}" in
             printf '## %s ChangeLog\n\n' "$1"
             git log --reverse --format='- %as %h %s' "${since}HEAD"
         } > "changelog/$1.md"
-        git add -- "$config" "changelog/$1.md"
+        git add -- "$config" $sync_files "changelog/$1.md"
         git commit -q -m "Release:--: $1_$(date -u +%Y-%m-%d_%H:%M:%S)_UTC"
         git tag "$1"
         git tag -f latest

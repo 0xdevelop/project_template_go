@@ -7,7 +7,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 CONFIG = {
     "release.sh": {"prebuild": ".github/scripts/platform.sh sdk", "prebuild_files": "libs/sdk bridge", "check": "",
                    "build": ".github/scripts/platform.sh package", "keep": "2"},
-    "git_tag.sh": {"config": "config/config.go", "key": "ProjectVersion"},
+    "git_tag.sh": {"config": "config/config.go", "key": "ProjectVersion", "sync": "", "sync_files": ""},
 }
 
 # Release 的状态存在 $STATE/<版本>：true 是草稿，false 已公开
@@ -47,7 +47,9 @@ class Release(unittest.TestCase):
         self.state = self.root / "state"
         self.state.mkdir()
         self.remote = self.root / "o/r.git"
-        self.env = {**os.environ, "PATH": f"{self.root}/bin:{os.environ['PATH']}", "STATE": str(self.state), "GITHUB_ACTIONS": "true",
+        # 在流水线里运行时，不带入流水线自己的变量
+        outside = {key: value for key, value in os.environ.items() if key not in ("VERSION", "DRY_RUN", "GH_TOKEN") and not key.startswith(("TARGET_", "GIT_"))}
+        self.env = {**outside, "PATH": f"{self.root}/bin:{os.environ['PATH']}", "STATE": str(self.state), "GITHUB_ACTIONS": "true",
                     "GITHUB_OUTPUT": str(self.root / "output"), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
                     **{f"GIT_{role}_{key}": "t@example.invalid" for role in ("AUTHOR", "COMMITTER") for key in ("NAME", "EMAIL")}}
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.remote], check=True, env=self.env)
@@ -201,6 +203,27 @@ class Release(unittest.TestCase):
         self.run_step(self.clone(), "build", VERSION=version, stdin="exit 9")
         self.run_step(job, "publish", VERSION=version)  # 没有 dist 目录
         self.assertEqual((self.state / version).read_text().strip(), "false")
+
+    def test_synced_files_are_in_the_version_commit(self):
+        script = (self.dev / "git_tag.sh").read_text()
+        self.write(self.dev / "sync.sh", 'v=$(grep -o "v[0-9.]*" config/config.go)\necho "${v#v}" | tee plugin.json > docs/version\n'
+                   '[[ -z ${STRAY:-} ]] || echo x >> code.txt\n[[ -z ${EXTRA:-} ]] || echo x > extra.txt\n')
+        for name in ("plugin.json", "docs/version"):
+            self.write(self.dev / name, "0.0.9\n")
+        self.write(self.dev / "git_tag.sh", configure(script, {"sync": "sync.sh", "sync_files": "plugin.json docs/version"}))
+        self.push("build: sync")
+        before = self.refs()
+        for stray in ("STRAY", "EXTRA"):  # 改了或新建了没列出的文件，构建前就停下
+            self.assertIn("以外的文件", self.run_step(self.clone(), "pin", ok=False, **{stray: "1"}))
+        job, version = self.pin()
+        self.write(job / "dist/package.zip", "")
+        self.assertIn("以外的文件", self.run_step(job, "publish", ok=False, VERSION=version, STRAY="1"))
+        self.assertEqual(self.refs(), before)
+        self.git(job, "checkout", "-q", "--", ".")
+        self.run_step(job, "publish", VERSION=version)
+        self.assertEqual(self.git(self.remote, "diff", "--name-only", "main^", "main").splitlines(),
+                         [f"changelog/{version}.md", "config/config.go", "docs/version", "plugin.json"])
+        self.assertEqual(self.git(self.remote, "show", "main:plugin.json"), version[1:])
 
     def test_own_config(self):
         script = (ROOT / "release.sh").read_text()
