@@ -43,8 +43,12 @@ function install() {
             service_name=$(basename "${service_file}" .service)
             systemctl enable "${service_name}"
             systemctl daemon-reload
-            systemctl start "${service_name}.service"
+            if ! systemctl restart "${service_name}.service" || ! wait_service; then
+                echo "${APP_NAME} 没有启动成功，安装包已保留。原因见 journalctl -u ${APP_NAME}" >&2
+                exit 1
+            fi
         fi
+        clean_package_files || true
     else
         echo "installation file error"
         exit 1
@@ -61,6 +65,22 @@ function wait_service() {
         sleep 1
     done
     return 1
+}
+
+# 安装或更新成功后，按固定文件名删除安装包自带的文件。不递归，目录里还有其他文件就保留。
+function clean_package_files() {
+    # conf 是链接时，里面的配置不属于安装包。
+    if [[ ! -L "${SCRIPT_DIR}/conf" ]]; then
+        rm -f "${SCRIPT_DIR}/conf/${configFIleName}"
+        rmdir "${SCRIPT_DIR}/conf" 2>/dev/null
+    fi
+    rm -f "${SCRIPT_DIR}/${APP_NAME}" "${SCRIPT_DIR}/${APP_NAME}.service" "${SCRIPT_DIR}/install_${APP_NAME}.sh"
+    if rmdir "${SCRIPT_DIR}" 2>/dev/null; then
+        echo "已清理解压目录 ${SCRIPT_DIR}"
+    else
+        echo "已清理安装包自带的文件，解压目录里还有其他文件，已保留 ${SCRIPT_DIR}"
+    fi
+    echo "下载的 ZIP 没有删除，不需要时请自行删除"
 }
 
 # 换回本次替换掉的程序和 systemd 单元，并重新启动旧版。
@@ -116,6 +136,7 @@ function updateBinary() {
             fi
             exit 1
         fi
+        clean_package_files || true
     fi
 }
 
@@ -144,6 +165,10 @@ echo "  2、update ${APP_NAME}"
 echo "  3、uninstall ${APP_NAME}"
 echo "======================================================================"
 read -p "$(echo -e "place choose [1-3]：")" choose
+if [[ "${choose}" == [12] && "${SCRIPT_DIR}" -ef "${APP_DIR}" ]]; then
+    echo "请把安装包解压到 ${APP_DIR} 以外的目录再执行" >&2
+    exit 1
+fi
 case $choose in
 1)
     install
