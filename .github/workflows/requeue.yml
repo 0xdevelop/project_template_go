@@ -1,11 +1,10 @@
-# 没排到 runner 时单独重跑失败的任务，说明见 docs/runner.md
+# 没排到 runner 时单独重跑失败的任务，说明见 README
 name: Requeue
 run-name: "${{ github.event.workflow_run.name }} #${{ github.event.workflow_run.run_number }} · 第 ${{ github.event.workflow_run.run_attempt }} 次 · ${{ github.event.workflow_run.conclusion }}"
 
 on:
   workflow_run:
-    workflows: [Release_Build]
-    branches: [main]
+    workflows: [Test, Release_Build]
     types: [completed]
 
 permissions:
@@ -31,4 +30,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-          REQUIRE_HEAD: 'true'

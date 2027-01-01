@@ -2,15 +2,15 @@
 # 用法：requeue.sh，参数由环境变量传入。
 #   GITHUB_REPOSITORY、RUN_ID、RUN_ATTEMPT  刚结束的那次运行
 #   MAX_ATTEMPTS   总尝试次数上限，缺省 8
-#   PICKUP_SECONDS 自建 runner 多久没接就换回官方，缺省 900
+#   PICKUP_SECONDS 自建 runner 多久没接就换回官方，缺省 120。在线空闲的几秒就会接单
 #   REQUIRE_HEAD   为 true 时，分支已有新提交就不再重跑
-# 只处理“没有排到 runner”的失败，机制说明见 docs/runner.md。
+# 只处理“没有排到 runner”的失败，机制说明见 README。
 set -euo pipefail
 
 repo="repos/$GITHUB_REPOSITORY"
 run="$repo/actions/runs/$RUN_ID"
 max=${MAX_ATTEMPTS:-8}
-pickup=${PICKUP_SECONDS:-900}
+pickup=${PICKUP_SECONDS:-120}
 poll=${POLL_SECONDS:-10}
 
 retry() {
@@ -74,7 +74,8 @@ rerun() {
     exit 1
 }
 
-# 自建 runner 全部接单返回 0；到时限仍没接、且没有其他任务在跑时返回 1
+# 一次运行里可能先后有几轮任务用自建 runner，所以一直看到运行结束。
+# 运行结束返回 0；某一轮到时限仍没有接单、且没有其他任务在跑时返回 1
 picked_up() {
     local waited=0 jobs waiting active id status result runner steps self
     while :; do
@@ -84,7 +85,10 @@ picked_up() {
             [[ $status != completed ]] || continue
             if [[ $self == true && $runner == 0 ]]; then waiting=1; else active=1; fi
         done <<< "$jobs"
-        if (( waiting == 0 )) && { (( active == 1 )) || [[ $(run_field .status) == completed ]]; }; then return 0; fi
+        if (( waiting == 0 )); then
+            waited=0
+            if (( active == 0 )) && [[ $(run_field .status) == completed ]]; then return 0; fi
+        fi
         if (( waiting == 1 && active == 0 && waited >= pickup )); then return 1; fi
         sleep "$poll"
         waited=$((waited + poll))

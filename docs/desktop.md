@@ -13,7 +13,7 @@
 
 默认构建无桌面服务的 `release`。`./build.sh gui` 等同于 `./build.sh release gui`。可连续指定 `release`、`test` 或 `debug`，例如 `./build.sh release test gui` 只预检一次。末尾的 `gui` 启用 `-tags gui`。桌面文件放在 `build/gui/<模式>/<平台>/`，安装镜像和压缩包放在 `build/upload_tmp_dir/`。
 
-只验证本机可运行 `./pre_build.sh` 或 `./pre_build.sh gui`。交叉打包先运行宿主机的服务预检，目标平台的测试在原生 runner 上执行。[Actions](../.github/workflows/release.yml) 共用一份原生矩阵。每个构建目标在同一运行器先执行一次 `./pre_build.sh`，随后分步运行 `./build.sh --package-only release` 和 `./build.sh --package-only test`，桌面行三次都追加 `gui`。`--package-only` 依赖本次预检生成的嵌入资源，每次打包都检查可执行文件、包内容和对应清单。
+只验证本机可运行 `./pre_build.sh` 或 `./pre_build.sh gui`。交叉打包先运行宿主机的服务预检，目标平台的测试在原生 runner 上执行。[Actions](../.github/workflows/release.yml) 共用一份原生矩阵。每个构建目标执行一次 `./build.sh release test`，桌面版由环境变量 `BUILD_TARGET=gui` 指定，与末尾写 `gui` 相同。每次打包都检查可执行文件、包内容和对应清单。
 
 - Linux 在 `ubuntu-24.04` 上原生构建 amd64，在 `ubuntu-24.04-arm` 上原生构建 arm64。每种架构的服务和桌面作业使用独立运行器。
   - 每种架构交付两个服务 ZIP `<项目名>_linux_<架构>_<模式>_<版本>.zip` 和一个正式版 DEB。升级时按[在线升级配置](online_update.md)选择对应架构。

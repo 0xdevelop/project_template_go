@@ -19,24 +19,37 @@
 
 缺任一步，或某步只是计划、演练稿、局部测试、复用旧环境的结果，都不能把产品验收标为通过，也不能把实现进度写成 `ACCEPTED`。编译、单元测试、协议层测试和 `AutoMigrate` 成功是不同证据，不得与本闭环互相替代。
 
-## 2. 发版底稿
+## 2. 发版
 
-[release.yml](../.github/workflows/release.yml) 共用一份平台矩阵。实例项目调整交付范围时，同步调整 [package_release_files](../scripts/package_release.sh) 的附件清单和对应平台依赖。模板交付 Linux amd64、arm64 各自的服务和桌面包，以及 macOS 和 Windows 桌面包。完整清单共 16 件，详见[构建说明](desktop.md)。
+提交前在本机运行 `./build.sh`，桌面版追加 `gui`。获得发版授权后，合并到 `main` 并执行一次 `./git_tag.sh`。它和 `./release.sh` 是同一个入口：在本机只触发 Actions 的 `Release_Build`，不改文件，之后可以关机。指定版本用 `./git_tag.sh vX.Y.Z`，不写就自动加一。需要登录过 `gh` 且有写权限，也可以在 Actions 页面手动运行。
 
-1. 提交前运行 `./build.sh`。它先调用 `./pre_build.sh` 生成嵌入资源，核对方法文档，运行测试、静态检查和编译，再打包验包。桌面版追加 `gui`。实际业务提交先同步到 `origin/main`。
-2. 获得发版授权后，在干净且已同步的 `main` 上运行一次 `./git_tag.sh`。脚本递增版本，更新接口文档和 changelog，本机构建通过后单独提交发布申请 `Prepare release vX.Y.Z_YYYY-MM-DD_HH:MM:SS_UTC`，只推 `main`。本机无需安装 gh 或创建标签。推送结果不明时先核对远端，必要时重推原提交。
-3. `Prepare` 接受新标题和历史 `Release:--: vX.Y.Z_YYYY-MM-DD_HH:MM:SS_UTC`，按完整标题、版本递增和新建的同版 changelog 核验申请。同一次运行重试只复用本次提交的自动草稿。同一提交已经公开时只做回读和别名恢复。历史失败留下的裸标签保留。已发布版本的两个 latest 尚未对齐时，先恢复再发布。
-4. `Build` 在每台运行器上依次预检、打包并检查 release 和 test。原名直传非公开草稿，逐件按本地 SHA-256 核对 GitHub 的 `digest`，下载比对。所有平台通过后，`Publish` 复核完整清单、主分支和上次发布状态，公开 Release 和正式版本标签。回读 GitHub Latest、附件和最高正式标签后才推进 Git 的 `latest`。三处均回读到同一版本和提交才算发布成功。随后按[清理约定](release_cleanup.md)处理历史交付和过期草稿。
-5. 公开资产可下载后按第 1 节做安装与业务验收。
+| 步骤 | 做什么 | 失败后 |
+|---|---|---|
+| Pin | 定下要构建的提交和版本号 | 没有版本变化 |
+| Build | 六项构建各自预检、打正式包和测试包、验包。版本号只写在流水线的临时副本里，不提交 | 没有版本变化 |
+| Release | 建草稿并传完 16 个文件；`git_tag.sh` 写版本号和 changelog、提交、打标签，和 `latest` 一次推送；最后公开草稿 | 推送前失败没有版本变化，留下的草稿下次发同一版本时重建；推送后失败，重跑就接着公开 |
+| RemoveOldRelease | 只保留最近两个版本 | 不影响发版结果 |
 
-变更区间从远端上一次成功的 `refs/tags/latest` 到本次升版前的 `HEAD`。失败留号后再升版，提交列表和计数仅排除完整匹配新旧格式的升版标题，保留中间的修复、相似标题和正文引用。变更说明不重复本次申请标题。文件概览和明细都排除 `changelog/v*.md`，其他文件照常统计。
+- **失败后怎么办**：临时故障在原运行点 **Re-run failed jobs**；代码有错就修好合并，再执行一次 `./git_tag.sh`，仍用同一个版本号。
+- **发版期间不要往 `main` 合并**。构建开始后有新提交，最后的推送会被拒绝。这时要重新执行 `./git_tag.sh`，只重跑失败的任务没有用。
+- **不要手动改 `config/config.go` 里的 `ProjectVersion`**，也不要手动新建 `changelog/v*.md`，两者都由 `git_tag.sh` 在全部构建通过后写入。
+- **只演练**：在 Actions 页面勾选 `dry_run`，各平台照常预检、打包和验包，不提交、不打标签、不发布，fork 上也能用。
+- 安装包里记录的提交是版本提交的前一个，两者只差版本号和 changelog。
+- **最后一步，核对线上线下一致**：Release 公开后，在本机 `main` 依次执行：
 
-### 失败恢复
+  ```shell
+  gh repo sync <你的账号>/project_template_go --branch main   # 直接克隆主仓的跳过这行
+  git pull --ff-only
+  git fetch https://github.com/0xdevelop/project_template_go.git --tags --force   # 同步 fork 不带标签，latest 也会移动
+  git log -1 --format='%h %D'
+  gh release view -R https://github.com/0xdevelop/project_template_go --json tagName --jq .tagName
+  ```
 
-- 没有分配到 runner 造成的失败会自动单独重跑，并在官方与自建 runner 之间切换，见 [runner 的选择](runner.md)。真实构建失败不自动重跑：网络问题核实后可在原运行使用 **Re-run failed jobs**；需要修改代码时保留已提交的版本号，修复后发下一版。
-- 有权限者可在 `main` 手动运行 `Release_Build`。缺失触发时用 `full`。诊断用 `prebuild`、`release`、`test` 或 `verify`，分别做预检、单模式打包或双模式验包，均不发布。
-- 已公开且 GitHub Latest 正确，但 Git 别名落后时，用 `latest` 按已发布的标签重新下载校验并补别名。`cleanup` 仅恢复清理。缺少本流程脚本与清单的历史标签会在准备阶段停止，保留原状。两种恢复都不升版。
-- 本地离线回归运行 `bash scripts/test_release.sh`、`python3 scripts/test_release_cleanup.py` 和 `python3 .github/scripts/test_requeue.py`。模拟仓库、发布接口和队列用于验证失败边界，正式验收仍需使用真实发布资产。
+  倒数第二行应同时列出 `main`、`origin/main`、新版本标签和 `latest`，最后一行和 `config/config.go` 里都是新版本号。
+
+`release.sh` 负责串联，开头几行是本仓配置；`git_tag.sh` 只在全部通过后收尾；打包和验包在 `build.sh` 与 [package_release.sh](../scripts/package_release.sh)。实例项目调整交付范围时，改 [release.yml](../.github/workflows/release.yml) 的平台矩阵和 `package_assets`，附件清单见[下载安装](installation.md)。没有排到 runner 的失败会自动重跑，见 [runner 的选择](runner.md)。
+
+修改发版脚本后执行 `python3 .github/scripts/test_release.py` 和 `python3 .github/scripts/test_requeue.py`。公开资产可下载后，按第 1 节做安装与业务验收。
 
 ## 3. 测试过程文档
 

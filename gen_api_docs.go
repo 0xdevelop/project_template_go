@@ -1,6 +1,6 @@
 //go:build ignore
 
-// gen_api_docs.go 是 build-tag 隔离的文档生成器（不属于任何包、不进任何构建），只由根目录 gen_api_docs.sh 经 `go run gen_api_docs.go [version|--check]` 调用。
+// gen_api_docs.go 是 build-tag 隔离的文档生成器（不属于任何包、不进任何构建），只由根目录 gen_api_docs.sh 经 `go run gen_api_docs.go [--check]` 调用。
 // 它从 SDK 内置方法和本项目方法生成对外文档 docs/api_methods.md；生成物禁止手改。
 package main
 
@@ -20,28 +20,21 @@ import (
 const methodsDocPath = "docs/api_methods.md"
 
 func main() {
-	version := config.ProjectVersion
 	check := len(os.Args) > 1 && os.Args[1] == "--check"
-	if !check && len(os.Args) > 1 && os.Args[1] != "" {
-		version = os.Args[1]
-	}
 
 	methods := xjb_api_services.Methods(api.Options(nil, nil))
 	if len(methods) == 0 {
 		fail("method registry is empty")
 	}
 
-	if err := writeMethodsDoc(methods, version, check); err != nil {
+	if err := writeMethodsDoc(methods, check); err != nil {
 		fail(err.Error())
 	}
 	if check {
-		fmt.Printf("[gen_api_docs] verified %s (%s, %d methods)\n", methodsDocPath, version, len(methods))
+		fmt.Printf("[gen_api_docs] verified %s (%d methods)\n", methodsDocPath, len(methods))
 		return
 	}
-	fmt.Printf(
-		"[gen_api_docs] wrote %s (%s, %d methods)\n",
-		methodsDocPath, version, len(methods),
-	)
+	fmt.Printf("[gen_api_docs] wrote %s (%d methods)\n", methodsDocPath, len(methods))
 }
 
 func fail(message string) {
@@ -57,7 +50,7 @@ type docSection struct {
 	methods      []xjb_api_services.XJBAPIMethod
 }
 
-func writeMethodsDoc(methods []xjb_api_services.XJBAPIMethod, version string, check bool) error {
+func writeMethodsDoc(methods []xjb_api_services.XJBAPIMethod, check bool) error {
 	sections := []*docSection{
 		{title: "统一调用方式", fixedBody: unifiedCallBody},
 		{title: "业务错误码", fixedBody: renderErrorCodeTable()},
@@ -82,8 +75,8 @@ func writeMethodsDoc(methods []xjb_api_services.XJBAPIMethod, version string, ch
 	var doc strings.Builder
 	fmt.Fprintf(
 		&doc,
-		"> 本文件由 `gen_api_docs.sh` 从方法注册表生成（%s，共 %d 个方法），禁止手改；新增方法后重新执行生成。\n",
-		version, len(methods),
+		"> 本文件由 `gen_api_docs.sh` 从方法注册表生成（共 %d 个方法），禁止手改；新增方法后重新执行生成。\n",
+		len(methods),
 	)
 
 	for sectionIndex, section := range sections {
@@ -107,7 +100,7 @@ func writeMethodsDoc(methods []xjb_api_services.XJBAPIMethod, version string, ch
 			return err
 		}
 		if string(current) != doc.String() {
-			return fmt.Errorf("%s 与当前注册表或版本不一致，请运行 ./gen_api_docs.sh 后复核", methodsDocPath)
+			return fmt.Errorf("%s 与当前注册表不一致，请运行 ./gen_api_docs.sh 后复核", methodsDocPath)
 		}
 		return nil
 	}

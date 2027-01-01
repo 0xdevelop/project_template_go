@@ -4,7 +4,7 @@ go 1.26.10
 
 require (
 	github.com/0xdevelop/fltk2go v0.0.61
-	github.com/0xdevelop/xjbBox v0.1.132
+	github.com/0xdevelop/xjbBox v0.1.134
 	github.com/coder/websocket v1.8.17
 	github.com/goccy/go-json v0.12.0
 	github.com/goccy/go-yaml v1.19.2

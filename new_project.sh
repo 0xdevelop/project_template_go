@@ -179,7 +179,7 @@ if [[ ! -f "${TARGET_DIR}/README.md" ]]; then
 - [桌面构建与运行](docs/desktop.md)
 - [下载安装与命令行安装](docs/installation.md)
 - 产品验收闭环：\`docs/product_acceptance.md\`（GitHub assets 安装、业务结果与卸载实测；README 只保留本短链）
-- 提交前运行 \`./build.sh\`，只做本机预检可运行 \`./pre_build.sh\`。发版使用无参 \`./git_tag.sh\`。
+- 提交前运行 \`./build.sh\`，只做本机预检可运行 \`./pre_build.sh\`。发版运行一次 \`./git_tag.sh\`，需要登录过 gh，说明见 [发版](docs/product_acceptance.md#2-发版)。
 EOF
 fi
 

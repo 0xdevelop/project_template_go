@@ -286,10 +286,7 @@ function package_files(){
 }
 
 
-# 原生 Actions 在同一 runner 上先运行一次 pre_build.sh，再分别打包。
-package_only=false
-if [[ ${1:-} == --package-only ]]; then package_only=true; shift; fi
-BUILD_TARGET=""
+BUILD_TARGET=${BUILD_TARGET:-}   # 流水线用环境变量传入，本机写在末尾
 if (( $# )) && [[ ${!#} == gui ]]; then
     BUILD_TARGET=gui
     set -- "${@:1:$#-1}"
@@ -298,16 +295,14 @@ if (( $# == 0 )); then set -- release; fi
 for mode in "$@"; do
     case "$mode" in
         release|test|debug) ;;
-        *) echo 'Usage: ./build.sh [--package-only] [release|test|debug] ... [gui]' >&2; exit 2 ;;
+        *) echo 'Usage: ./build.sh [release|test|debug] ... [gui]' >&2; exit 2 ;;
     esac
 done
 
-if [[ $package_only == false ]]; then
-    if [[ $(go env GOOS) != "$(go env GOHOSTOS)" || $(go env GOARCH) != "$(go env GOHOSTARCH)" ]]; then
-        (unset GOOS GOARCH CC CXX CGO_ENABLED; bash ./pre_build.sh)
-    else
-        bash ./pre_build.sh "$BUILD_TARGET"
-    fi
+if [[ $(go env GOOS) != "$(go env GOHOSTOS)" || $(go env GOARCH) != "$(go env GOHOSTARCH)" ]]; then
+    (unset GOOS GOARCH CC CXX CGO_ENABLED; bash ./pre_build.sh)
+else
+    bash ./pre_build.sh "$BUILD_TARGET"
 fi
 
 for RUN_MODE in "$@"; do

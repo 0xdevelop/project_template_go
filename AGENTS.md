@@ -18,7 +18,7 @@
 - 业务域需要文档时使用对应的 `docs/ability_xxx.md` 维护功能概览、业务流程、预期目的和实现进度，README 只保留入口链接，不重复维护细节。
 - Ability 文档统一模板（`<!-- TOC -->` 索引 + 编号 H1/H2，无独立大标题）：`1. <域> 域定位与边界 → 2. 业务流转（mermaid 调用/状态图）→ 3. 方法契约（每方法 `## 3.N.`：一句语义 + JSON 传参举例 + 实现要求要点）→ 4. 数据与并发纪律 → 5. 验收边界 → 6. 实现进度`；无流转或无对外方法的域可省对应节并顺延编号。入参 schema 权威只在 `api_methods.md`（编号分组由 `gen_api_docs.go` 生成、正文不带 TOC 块，禁手改；功能域树形分类目录由 `/docs_api` 渲染页左侧承担，实现在 `web/src/docs_api.ts` 的 buildToc：H1 域为可折叠父节点、H2 方法为子节点），ability 文档不重复 schema。
 - 实现进度统一使用 Markdown checklist 和状态标识：`[ ] ⬜ TODO` 未开始、`[ ] 🔄 IN_PROGRESS` 推进中、`[ ] 🟡 DONE` 实现完成未验收、`[x] ✅ ACCEPTED` 验收通过终态、`[ ] ❓ DISPUTED` 有争议需对齐。只有 `ACCEPTED` 可以打勾；不得把计划、编译、局部测试或仅完成代码提前标记为验收通过。
-- 方法清单文档 `docs/api_methods.md` 由根目录 `gen_api_docs.sh` 从 SDK 内置方法和 `ability` 的方法生成，禁止手改；新增方法后重新执行生成，发版由 `git_tag.sh` 自动调用。对外只暴露单个渲染页 `GET /docs_api`（`api_methods.md` 内容由服务端注入页面，无任何原始文件路由，页面源码为 `frontend/test_ui/web/src/docs_api.*`）；其他内部文档一律不对外、不 embed。
+- 方法清单文档 `docs/api_methods.md` 由根目录 `gen_api_docs.sh` 从 SDK 内置方法和 `ability` 的方法生成，禁止手改；新增方法后重新执行生成。对外只暴露单个渲染页 `GET /docs_api`（`api_methods.md` 内容由服务端注入页面，无任何原始文件路由，页面源码为 `frontend/test_ui/web/src/docs_api.*`）；其他内部文档一律不对外、不 embed。
 - `docs/` 文档需要网页呈现时统一走既定模式：文档本体留在 `docs/` 作唯一事实源，对外文档经 `docs` 包 `//go:embed` 随二进制发布；test_ui 现有 mux 挂单页路由，文档内容由服务端注入页面（dev 优先读磁盘、离仓回落 embed），不设任何原始文件路由。失败路径与未匹配路径统一返回中性空响应，不输出任何提示。不新增 HTTP 服务、不复制文档、不引入 Python 或额外构建步骤。
 - 项目根目录 `tmp/` 只存放可再生成的缓存、中间产物和临时探针，允许随时整体删除。正式源码、配置事实和续做所需状态不得依赖 `tmp/` 中的内容。
 
@@ -65,6 +65,6 @@
 - 业务失败必须通过统一 `CallToolResult` 返回（HTTP 200 + `isError=true`）；请求外壳损坏、协议不匹配或服务内部故障才使用协议错误。
 - 所有缓存和中间文件放在项目 `tmp/`，且删除 `tmp/` 不得影响后续重新构建或续做；启动的进程必须关闭并复查无残留。
 - 产品发版后的安装验收必须走完整闭环，正文见 [`docs/product_acceptance.md`](docs/product_acceptance.md)：GitHub Release assets 下载 → 官方安装脚本部署到脚本指定目录（本模板为 `/${APP_NAME}`）→ systemd 服务启动 → 跑完全程并得到预期业务结果 → 按官方脚本卸载 → 在根 `docs/` 留下实测过程文档，README 只保留短链。禁止用本地打包目录或手工半套包冒充 GitHub assets，禁止自行改安装前缀或装到 `~/.local/share`。
-- 提交前在代码所在机器运行 `./build.sh`，由它调用 `./pre_build.sh` 做本机预检。在与远端同步的干净 `main` 上用无参 `./git_tag.sh` 升版，只推 `main`。Actions 按 `Prepare` → `Build` → `Publish` → `RemoveOldRelease` 执行。同一提交每个平台只分配一次运行器，先预检，再分模式打包验包。草稿中所有产物按原名回读并核对 SHA-256 后才公开 Release 和版本标签，复核后再更新 `latest`。失败保留版本号，修复后发下一版。发版成功后仍需完成产品验收。
+- 提交前在代码所在机器运行 `./build.sh`，由它调用 `./pre_build.sh` 做本机预检。发版运行一次 `./git_tag.sh`，它只触发 Actions，按 `Pin` → `Build` → `Release` → `RemoveOldRelease` 执行。版本号、changelog 和标签只在全部平台通过后由 `git_tag.sh` 一次写入，禁止提前或手动修改；失败时仓库没有变化，修复后仍用同一版本号。发版后在本机同步，并核对线上线下一致，再完成产品验收。
 - 测试文档只记录实际发生的步骤、命令、时间（标明时区）、asset/release URL、安装路径、单元、任务与产物事实、卸载结果和未覆盖项。禁止把计划写成已发生，禁止伪造业务结果或科学质量。
 - 提交不得出现协作者（包括 AI / Cursor）；禁止 force-push。执行者按已明确标准自行核对证据，不把用户当验证者；仅在缺少用户才能提供的硬授权或凭据时停止。
