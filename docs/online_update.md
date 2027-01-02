@@ -31,11 +31,16 @@ v0.0.26 及更早的实例升级前先通知 gRPC 客户端：服务名从 `<项
 
 数据库配置一般不用改，例外见[切换数据库](storage.md#切换数据库)。账户、登录状态、API key 和任务沿用原来的表。
 
-默认安装根是 `/project_template_go`，系统级单元在 `/etc/systemd/system`。升级或回退成功后执行 `systemctl restart project_template_go.service`（不带 `--user`），一般需要 root 或 sudo。
+默认安装根是 `/project_template_go`，系统级单元在 `/etc/systemd/system`。升级和回退会自己执行 `systemctl restart project_template_go.service`（不带 `--user`），一般需要 root 或 sudo。重启后每秒检查一次，进程开始监听端口才算成功；进程退出，或 60 秒仍未监听，就换回原来的程序和 systemd 单元、重新启动，并报错退出。检查用到系统自带的 `ss`。
 
-下载后按 release 资产的 sha256 校验，失败不改安装目录。包内只取文件名恰好等于程序名的那个文件。当前二进制先复制为 `project_template_go.bak_<时间戳>`，再写入新文件。配置缺 `update` 项时，先备份 `config.yaml.bak_<时间戳>`，再只补缺失项。`rollback` 默认用时间戳最新的备份；也可指定备份文件名。回退前会再留一份当前二进制的新备份。旧备份不会自动删除。
+下载后按 release 资产的 sha256 校验，失败不改安装目录。包内只取文件名恰好等于程序名的那个文件。当前二进制先复制为 `project_template_go.bak_<时间戳>`，再写入新文件。升级和回退都不改 `config.yaml`，缺少的 `update` 项按上面的默认值处理。`rollback` 默认用时间戳最新的备份；也可指定备份文件名。回退前会再留一份当前二进制的新备份。旧备份不会自动删除。
 
-本地菜单 2 仍用于已经下载好的发布包，备份名相同。
+本地菜单 2 仍用于已经下载好的发布包，备份名相同，启动检查和恢复方式也相同。菜单 1 遇到已有配置会保留。安装或更新成功后，脚本只按固定文件名删除解压目录里安装包自带的文件；目录空了就移除，还有其他文件就保留。取消、失败和卸载时不清理，ZIP 始终不删。安装包不能直接解压到安装目录里执行。
+
+### 从旧版本升级要注意
+
+- **v0.0.30 及更早的安装包**：自带的安装脚本选菜单 1 会把配置换成示例配置，原配置留在 `conf/config.yaml.bak_<时间戳>`；结束时还会删掉解压目录，以及上一级目录里所有以程序名开头的文件。请换用新版安装包里的脚本。只能用旧脚本时选菜单 2，并先把 ZIP 解压到单独的空目录。
+- **v0.0.12 及更早的配置**没有 `bind_address`，新版会拒绝启动并写明缺哪一项。升级前给每个启用的接口加上监听地址，仅本机用填 `127.0.0.1`，对外填 `0.0.0.0`。
 
 ## 流程
 
@@ -53,14 +58,11 @@ flowchart TD
   verify -->|失败| leave[安装目录不动并退出]
   verify -->|通过| extract[解出同名二进制到缓存]
   extract --> bakBin[当前二进制备份为 bak_时间戳]
-  bakBin --> cfgMiss{配置缺 update 项?}
-  cfgMiss -->|是| bakCfg[备份 config.yaml 后只补缺失项]
-  cfgMiss -->|否| replace
-  bakCfg --> replace[替换安装目录二进制]
-  replace -->|失败| restore1[恢复二进制与配置备份]
-  replace -->|成功| restart[systemctl restart 不带 --user]
-  restart -->|失败| restore2[恢复二进制与配置备份]
-  restart -->|成功| done([完成])
+  bakBin --> replace[替换安装目录二进制]
+  replace -->|失败| restore1[恢复二进制备份]
+  replace -->|成功| restart[systemctl restart 后等待监听端口]
+  restart -->|进程退出或 60 秒未监听| restore2[恢复旧程序和单元，重启后报错]
+  restart -->|已监听| done([完成])
 ```
 
 ```mermaid
@@ -69,12 +71,9 @@ flowchart TD
   pick --> confirm{已 -y 或终端确认 yes?}
   confirm -->|否| cancel[退出]
   confirm -->|是| safety[当前二进制再备份一份]
-  safety --> cfgRestore{存在同戳 config 备份?}
-  cfgRestore -->|是| bakCfg[先备份当前配置再还原]
-  cfgRestore -->|否| repl
-  bakCfg --> repl[用备份替换二进制]
+  safety --> repl[用备份替换二进制]
   repl -->|失败| keep[保留当前并退出]
-  repl -->|成功| restart[systemctl restart 不带 --user]
-  restart -->|失败| undo[恢复回退前二进制]
-  restart -->|成功| done([完成])
+  repl -->|成功| restart[systemctl restart 后等待监听端口]
+  restart -->|进程退出或 60 秒未监听| undo[恢复回退前的程序，重启后报错]
+  restart -->|已监听| done([完成])
 ```

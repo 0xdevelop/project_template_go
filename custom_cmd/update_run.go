@@ -86,105 +86,7 @@ func extractOptionalService(zipPath, serviceName, destPath string) (bool, error)
 	return true, nil
 }
 
-func migrateUpdateConfig(configPath, defaultURL string, t time.Time) (bak string, err error) {
-	raw, err := os.ReadFile(configPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
-		return "", err
-	}
-	text := string(raw)
-	hasSection := false
-	hasType := false
-	hasURL := false
-	lines := strings.Split(text, "\n")
-	inUpdate := false
-	for _, line := range lines {
-		trim := strings.TrimSpace(line)
-		if !inUpdate {
-			if trim == "update:" || strings.HasPrefix(trim, "update:") {
-				hasSection = true
-				inUpdate = true
-			}
-			continue
-		}
-		if len(line) > 0 && line[0] != ' ' && line[0] != '\t' && !strings.HasPrefix(trim, "#") {
-			break
-		}
-		key, _, ok := strings.Cut(trim, ":")
-		if !ok {
-			continue
-		}
-		switch strings.TrimSpace(key) {
-		case "update_type":
-			hasType = true
-		case "upstream_url":
-			hasURL = true
-		}
-	}
-	if hasSection && hasType && hasURL {
-		fmt.Println("config update section complete; leave config unchanged")
-		return "", nil
-	}
-
-	var b strings.Builder
-	emitted := false
-	emitMissing := func() {
-		if !hasType {
-			b.WriteString("  update_type: \"github-release\"\n")
-		}
-		if !hasURL {
-			b.WriteString("  upstream_url: \"" + defaultURL + "\"\n")
-		}
-	}
-	inUpdate = false
-	for _, line := range lines {
-		trim := strings.TrimSpace(line)
-		if !inUpdate {
-			if trim == "update:" || strings.HasPrefix(trim, "update:") {
-				inUpdate = true
-				emitted = true
-				b.WriteString(line)
-				b.WriteByte('\n')
-				emitMissing()
-				continue
-			}
-			b.WriteString(line)
-			b.WriteByte('\n')
-			continue
-		}
-		if len(line) > 0 && line[0] != ' ' && line[0] != '\t' && !strings.HasPrefix(trim, "#") {
-			inUpdate = false
-			b.WriteString(line)
-			b.WriteByte('\n')
-			continue
-		}
-		b.WriteString(line)
-		b.WriteByte('\n')
-	}
-	if !emitted {
-		if !strings.HasSuffix(b.String(), "\n") {
-			b.WriteByte('\n')
-		}
-		b.WriteString("update:\n")
-		emitMissing()
-	}
-	newText := b.String()
-	if newText == text {
-		return "", nil
-	}
-	bak = configBackupPath(configPath, t)
-	if err := copyFile(configPath, bak, 0644); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(configPath, []byte(newText), 0644); err != nil {
-		_ = copyFile(bak, configPath, 0644)
-		return bak, err
-	}
-	fmt.Printf("config backed up to %s; missing update keys filled\n", bak)
-	return bak, nil
-}
+const serviceStartTimeout = time.Minute
 
 func systemUnitPath(appName string) string {
 	if v := strings.TrimSpace(os.Getenv("PROJECT_TEMPLATE_GO_SYSTEMD_PATH")); v != "" {
@@ -193,15 +95,42 @@ func systemUnitPath(appName string) string {
 	return filepath.Join("/etc/systemd/system", appName+".service")
 }
 
+// restartService 重启服务，等到进程开始监听端口才算成功。systemctl restart 在进程拉起后就返回，不代表启动成功。
 func restartService(appName string) error {
-	fmt.Printf("systemctl restart %s.service\n", appName)
-	cmd := exec.Command("systemctl", "restart", appName+".service")
+	unit := appName + ".service"
+	fmt.Printf("systemctl restart %s\n", unit)
+	cmd := exec.Command("systemctl", "restart", unit)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("systemctl restart: %w", err)
 	}
-	return nil
+	for deadline := time.Now().Add(serviceStartTimeout); time.Now().Before(deadline); time.Sleep(time.Second) {
+		if exec.Command("systemctl", "is-active", "--quiet", unit).Run() != nil {
+			return fmt.Errorf("%s exited during startup, see journalctl -u %s", unit, unit)
+		}
+		pid, _ := exec.Command("systemctl", "show", "-p", "MainPID", "--value", unit).Output()
+		listening, err := exec.Command("ss", "-Hltnp").Output()
+		if err != nil {
+			return fmt.Errorf("ss -Hltnp: %w", err)
+		}
+		if strings.Contains(string(listening), "pid="+strings.TrimSpace(string(pid))+",") {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s is not listening after %s", unit, serviceStartTimeout)
+}
+
+// restoreExecutable 换回备份的程序并重启，返回的错误写明失败原因和旧版是否已恢复运行。
+func restoreExecutable(appName, bak, exe string, cause error) error {
+	fmt.Printf("start failed; restoring %s\n", bak)
+	if err := os.Rename(bak, exe); err != nil {
+		return fmt.Errorf("%w; restore failed: %v", cause, err)
+	}
+	if err := restartService(appName); err != nil {
+		return fmt.Errorf("%w; previous version restored but not running: %v", cause, err)
+	}
+	return fmt.Errorf("%w; previous version restored and running", cause)
 }
 
 func daemonReload() error {
@@ -300,12 +229,8 @@ func runUpdate(opt updateOptions, app *config.ExtendApp) error {
 		return err
 	}
 
-	cfgBak, err := migrateUpdateConfig(configPath, settings.UpstreamURL, now)
-	if err != nil {
-		return err
-	}
-
 	unitPath := systemUnitPath(app.AppName)
+	oldUnit, _ := os.ReadFile(unitPath)
 	unitUpdated, err := extractOptionalService(zipPath, app.AppName+".service", unitPath)
 	if err != nil {
 		fmt.Printf("unit extract skipped: %v\n", err)
@@ -315,9 +240,6 @@ func runUpdate(opt updateOptions, app *config.ExtendApp) error {
 	fmt.Printf("install new binary -> %s\n", exe)
 	if err := replaceExecutable(candidate, exe); err != nil {
 		_ = copyFile(bak, exe, 0755)
-		if cfgBak != "" {
-			_ = copyFile(cfgBak, configPath, 0644)
-		}
 		return fmt.Errorf("replace binary failed, restored backup: %w", err)
 	}
 
@@ -325,12 +247,11 @@ func runUpdate(opt updateOptions, app *config.ExtendApp) error {
 		_ = daemonReload()
 	}
 	if err := restartService(app.AppName); err != nil {
-		fmt.Printf("restart failed; restoring binary from %s\n", bak)
-		_ = copyFile(bak, exe, 0755)
-		if cfgBak != "" {
-			_ = copyFile(cfgBak, configPath, 0644)
+		if unitUpdated && len(oldUnit) > 0 {
+			_ = os.WriteFile(unitPath, oldUnit, 0644)
+			_ = daemonReload()
 		}
-		return err
+		return restoreExecutable(app.AppName, bak, exe, err)
 	}
 	fmt.Printf("update done: %s -> %s; backup %s\n", app.Version, info.TagName, filepath.Base(bak))
 	return nil
@@ -365,33 +286,13 @@ func runRollback(opt updateOptions, app *config.ExtendApp) error {
 		return err
 	}
 
-	stamp := strings.TrimPrefix(filepath.Base(src), app.AppName+".bak_")
-	configPath := app.AppConfigFilePath
-	if configPath == "" {
-		configPath = filepath.Join(appDir, "conf", "config.yaml")
-	}
-	cfgCandidate := configPath + ".bak_" + stamp
-	if st, err := os.Stat(cfgCandidate); err == nil && !st.IsDir() {
-		cfgSafety := configBackupPath(configPath, now)
-		fmt.Printf("save current config -> %s\n", cfgSafety)
-		if err := copyFile(configPath, cfgSafety, 0644); err != nil {
-			return err
-		}
-		fmt.Printf("restore config %s\n", cfgCandidate)
-		if err := copyFile(cfgCandidate, configPath, 0644); err != nil {
-			return err
-		}
-	}
-
 	fmt.Printf("restore binary %s -> %s\n", src, exe)
 	if err := replaceExecutable(src, exe); err != nil {
 		_ = copyFile(safety, exe, 0755)
 		return fmt.Errorf("rollback binary failed, kept current via %s: %w", filepath.Base(safety), err)
 	}
 	if err := restartService(app.AppName); err != nil {
-		fmt.Printf("restart failed; restoring pre-rollback binary from %s\n", safety)
-		_ = copyFile(safety, exe, 0755)
-		return err
+		return restoreExecutable(app.AppName, safety, exe, err)
 	}
 	fmt.Printf("rollback done using %s\n", filepath.Base(src))
 	return nil

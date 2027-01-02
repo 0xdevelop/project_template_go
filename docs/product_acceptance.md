@@ -49,7 +49,7 @@
 
 `release.sh` 负责串联，开头几行是本仓配置；`git_tag.sh` 只在全部通过后收尾；打包和验包在 `build.sh` 与 [package_release.sh](../scripts/package_release.sh)。实例项目调整交付范围时，改 [release.yml](../.github/workflows/release.yml) 的平台矩阵和 `package_assets`，附件清单见[下载安装](installation.md)。没有排到 runner 的失败会自动重跑，见 [runner 的选择](runner.md)。
 
-修改发版脚本后执行 `python3 .github/scripts/test_release.py` 和 `python3 .github/scripts/test_requeue.py`。公开资产可下载后，按第 1 节做安装与业务验收。
+修改发版脚本后执行 `python3 .github/scripts/test_release.py` 和 `python3 .github/scripts/test_requeue.py`。修改安装脚本后执行 `bash example_files/check_install_update_restore.sh`；它用假的 systemctl，升级和恢复还要在真实 systemd 上验证一次。公开资产可下载后，按第 1 节做安装与业务验收。
 
 ## 3. 测试过程文档
 

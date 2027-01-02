@@ -118,6 +118,13 @@ func main() {
 
 	setupApp()
 
+	if !run() {
+		os.Exit(1)
+	}
+}
+
+// run 启动服务并等到退出。启动失败或 panic 时返回 false，进程以非 0 退出。
+func run() bool {
 	defer common.PanicHandler()
 
 	config.SyncConfigFile(func(err error) {
@@ -134,7 +141,7 @@ func main() {
 	storage := xjb_storage.Instance()
 	if err := storage.OpenWithConfig(xjb_storage.XJBStorageDBTypeUnknown, config.GlobalConfig.StorageConfig()); err != nil {
 		xjb_log.LogErrorf("storage open failed: %v", err)
-		return
+		return false
 	}
 	defer func() {
 		if err := storage.Close(); err != nil {
@@ -144,15 +151,15 @@ func main() {
 	db, err := storage.DB(context.Background())
 	if err != nil {
 		xjb_log.LogErrorf("primary database unavailable: %v", err)
-		return
+		return false
 	}
 	if err = db.AutoMigrate(ability.Models()...); err != nil {
 		xjb_log.LogErrorf("business tables migrate failed: %v", err)
-		return
+		return false
 	}
 	if err = xjb_api_services.StartAPIServices(api.Options(config.GlobalConfig, db)); err != nil {
 		xjb_log.LogErrorf("api services start failed: %v", err)
-		return
+		return false
 	}
 	defer xjb_api_services.StopAPIServices()
 	if config.CurrentApp.CurrentRunMode != xjbBox.RunModeRelease {
@@ -161,7 +168,7 @@ func main() {
 	frontendServer, err := frontend.FrontendServicesStart(config.GlobalConfig.FrontendCfg)
 	if err != nil {
 		xjb_log.LogErrorf("frontend start failed: %v", err)
-		return
+		return false
 	}
 	if frontendServer != nil {
 		defer func() {
@@ -175,12 +182,14 @@ func main() {
 	guiCfg := config.GlobalConfig.GuiCfg
 	if !guis.Compiled() || (guiCfg != nil && !guiCfg.Enabled) {
 		common.LoadSigHandle(nil, nil)
-		return
+		return true
 	}
 	ctx, stop := common.NotifyExitContext()
 	defer stop()
 	common.LogDebugStartup()
 	if err := guis.Run(ctx, stop, config.ProjectName); err != nil {
 		xjb_log.LogErrorf("gui stopped: %v", err)
+		return false
 	}
+	return true
 }
